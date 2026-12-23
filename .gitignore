@@ -1,0 +1,48 @@
+# .NET build, package and publish output
+[Bb]in/
+[Oo]bj/
+/build/
+/.build/
+/.nuget/packages/
+artifacts/
+*.nupkg
+*.snupkg
+*.binlog
+
+# Tests, coverage and benchmarks
+[Tt]est[Rr]esults/
+*.trx
+*.coverage
+*.coveragexml
+coverage.*.xml
+coverage.*.json
+BenchmarkDotNet.Artifacts/
+
+# Local recordings
+*.avrec
+
+# Visual Studio, Rider and ReSharper
+.vs/
+.idea/
+_ReSharper*/
+*.DotSettings.user
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.sln.iml
+*.userprefs
+
+# Keep shared VS Code project settings
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Local temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,30 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.1xx
+      - run: dotnet restore Reel.Avalonia.slnx
+      - run: dotnet build Reel.Avalonia.slnx -c Release --no-restore
+      - run: dotnet test Reel.Avalonia.slnx -c Release --no-build
+      - run: dotnet pack src/Reel.Avalonia.csproj -c Release --no-build -o artifacts/packages
+      - name: Test the baseline library in the latest stable Avalonia host
+        shell: pwsh
+        run: |
+          $versions = (Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/avalonia/index.json').versions
+          $latest = $versions | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Select-Object -Last 1
+          if (!$latest) { throw 'No stable Avalonia version found on NuGet.' }
+          Write-Host "Testing against Avalonia $latest"
+          dotnet test tests/Reel.Avalonia.Tests -c Release -p:TestAvaloniaVersion=$latest
