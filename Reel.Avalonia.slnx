@@ -10,5 +10,7 @@
     <File Path="Settings.XamlStyler"/>
   </Folder>
   <Project Path="src/Reel.Avalonia.csproj"/>
+  <Project Path="headless/Reel.Avalonia.Headless.csproj"/>
+  <Project Path="ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
   <Project Path="tests/Reel.Avalonia.Tests/Reel.Avalonia.Tests.csproj"/>
 </Solution>

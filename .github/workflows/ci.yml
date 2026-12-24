@@ -20,6 +20,8 @@ jobs:
       - run: dotnet build Reel.Avalonia.slnx -c Release --no-restore
       - run: dotnet test Reel.Avalonia.slnx -c Release --no-build
       - run: dotnet pack src/Reel.Avalonia.csproj -c Release --no-build -o artifacts/packages
+      - run: dotnet pack headless/Reel.Avalonia.Headless.csproj -c Release --no-build -o artifacts/packages
+      - run: dotnet pack ffmpeg/Reel.Avalonia.FFmpeg.csproj -c Release --no-build -o artifacts/packages
       - name: Test the baseline library in the latest stable Avalonia host
         shell: pwsh
         run: |

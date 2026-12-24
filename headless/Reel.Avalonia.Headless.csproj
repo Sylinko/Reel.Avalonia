@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>dev</VersionSuffix>
+    <RootNamespace>Reel.Avalonia</RootNamespace>
+    <Authors>Sylinko</Authors>
+    <Description>Record fixed-step window interactions in an Avalonia Headless application.</Description>
+    <PackageTags>avalonia;recording;capture;headless</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../src/Reel.Avalonia.csproj"/>
+    <PackageReference Include="Avalonia.Headless"/>
+    <PackageReference Include="IgnoresAccessChecksToGenerator" PrivateAssets="all"/>
+    <IgnoresAccessChecksTo Include="Avalonia.Base"/>
+    <IgnoresAccessChecksTo Include="Avalonia.Headless"/>
+    <InternalsVisibleTo Include="Reel.Avalonia.Tests"/>
+    <InternalsVisibleTo Include="Reel.Avalonia.Experiments"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/"/>
+    <None Include="../LICENSE" Pack="true" PackagePath="/"/>
+  </ItemGroup>
+
+  <!-- Avalonia's ref assembly adds a non-C# sentinel to IPlatformRenderSurface.
+       Feed the generator NuGet's matching implementation for this assembly only. -->
+  <Target Name="UseAvaloniaSurfaceContract" BeforeTargets="GetIgnoresAccessChecksToGeneratorReferencePaths">
+    <ItemGroup>
+      <ReferencePath Remove="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Avalonia.Base'"/>
+      <ReferencePath Include="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.Filename)' == 'Avalonia.Base'"/>
+    </ItemGroup>
+  </Target>
+</Project>

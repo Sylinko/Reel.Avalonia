@@ -6,7 +6,9 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Reel.Avalonia.csproj"/>
-    <PackageReference Include="Avalonia.Headless"/>
+    <ProjectReference Include="../../headless/Reel.Avalonia.Headless.csproj"/>
+    <ProjectReference Include="../../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
+    <PackageReference Include="Avalonia.Headless" VersionOverride="$(TestAvaloniaVersion)"/>
     <PackageReference Include="Avalonia.Headless.NUnit"/>
     <PackageReference Include="Avalonia.Skia"/>
     <PackageReference Include="Avalonia.Themes.Simple"/>
