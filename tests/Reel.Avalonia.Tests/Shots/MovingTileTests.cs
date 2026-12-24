@@ -40,8 +40,6 @@ public sealed class MovingTileTests
             using var after = window.CaptureRenderedFrame();
 
             // Read both only after the second draw: a reused buffer must not overwrite the first frame.
-            Assert.That(before, Is.Not.Null);
-            Assert.That(after, Is.Not.Null);
             AssertHalves(before, 255, 0);
             AssertHalves(after, 0, 255);
         }
@@ -51,15 +49,19 @@ public sealed class MovingTileTests
         }
     }
 
-    private static void AssertHalves(WriteableBitmap frame, byte left, byte right)
+    private static void AssertHalves(WriteableBitmap? frame, byte left, byte right)
     {
+        Assert.That(frame, Is.Not.Null);
         Assert.That(frame.PixelSize, Is.EqualTo(new PixelSize(64, 32)));
         using var pixels = frame.Lock();
         Assert.That(pixels.Format.BitsPerPixel, Is.EqualTo(32));
 
         // The green channel is at byte 1 in both RGBA and BGRA.
         var row = pixels.Address + 16 * pixels.RowBytes;
-        Assert.That(Marshal.ReadByte(row, 16 * 4 + 1), Is.EqualTo(left));
-        Assert.That(Marshal.ReadByte(row, 48 * 4 + 1), Is.EqualTo(right));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Marshal.ReadByte(row, 16 * 4 + 1), Is.EqualTo(left));
+            Assert.That(Marshal.ReadByte(row, 48 * 4 + 1), Is.EqualTo(right));
+        }
     }
 }
