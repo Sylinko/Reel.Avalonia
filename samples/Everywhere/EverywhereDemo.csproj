@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Use Everywhere's own Headless build rather than loading a second Avalonia. -->
+  <PropertyGroup>
+    <TargetFrameworks/>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <EverywhereRoot Condition="'$(EverywhereRoot)' == ''">$(MSBuildThisFileDirectory)../../../Everywhere.Reel</EverywhereRoot>
+    <HostDir>$(EverywhereRoot)/tests/Everywhere.Core.Tests/bin/Release/net11.0</HostDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Use the host's HarfBuzzSharp native DLL, not the NuGet runtime from Avalonia.Headless. -->
+    <ProjectReference Include="../../headless/Reel.Avalonia.Headless.csproj" ExcludeAssets="native"/>
+    <ProjectReference Include="../../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
+    <PackageReference Include="Avalonia" ExcludeAssets="all"/>
+
+    <Compile Include="../../experiments/Everywhere/OfflineReply.cs" Link="OfflineReply.cs"/>
+    <Reference Include="$(HostDir)/*.dll"/>
+    <Content Include="$(HostDir)/runtimes/win-x64/native/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="$(HostDir)/zh-Hans/*.dll" Link="zh-Hans/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+
+  <Target Name="CheckHost" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(HostDir)/Everywhere.Modding.Testing.dll')" Text="Build Everywhere.Core.Tests in Release first. See samples/Everywhere/README.md."/>
+  </Target>
+</Project>
