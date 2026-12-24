@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deliberately outside the solution: keep Everywhere's fork and its dependency graph local. -->
+  <PropertyGroup>
+    <TargetFrameworks/>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Configurations>Debug;Release;Recorded;Diagnose</Configurations>
+    <InstrumentClocks Condition="'$(Configuration)' == 'Recorded' or '$(Configuration)' == 'Diagnose'">true</InstrumentClocks>
+    <Optimize Condition="'$(InstrumentClocks)' == 'true'">true</Optimize>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- This standalone host already references MonoMod.Utils, which defines the attribute. -->
+    <IgnoresAccessChecksToOmitAttributeDefinition>true</IgnoresAccessChecksToOmitAttributeDefinition>
+    <EverywhereRoot Condition="'$(EverywhereRoot)' == ''">$(MSBuildThisFileDirectory)../../../Everywhere.Reel</EverywhereRoot>
+    <HostDir>$(EverywhereRoot)/tests/Everywhere.Core.Tests/bin/Release/net11.0</HostDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="ClockWeaver.cs"/>
+    <Compile Include="../Diagnostics/StopwatchFlow.cs" Link="Diagnostics/StopwatchFlow.cs"/>
+    <PackageReference Include="IgnoresAccessChecksToGenerator" PrivateAssets="all"/>
+    <IgnoresAccessChecksTo Include="Avalonia.Base"/>
+    <IgnoresAccessChecksTo Include="Avalonia.Headless"/>
+    <Compile Include="../../headless/Internals/*.cs" Link="Internals/%(Filename)%(Extension)"/>
+    <Compile Include="../../headless/Timing/*.cs" Link="Timing/%(Filename)%(Extension)"/>
+    <Compile Include="../../headless/Capture/HeadlessFrameSource.cs;../../src/Capture/RenderedFrame.cs" Link="Capture/%(Filename)%(Extension)"/>
+    <Reference Include="$(HostDir)/*.dll"/>
+    <Content Include="$(HostDir)/runtimes/win-x64/native/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="$(HostDir)/zh-Hans/*.dll" Link="zh-Hans/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+
+  <!-- Always select the renderer explicitly, even after a previously instrumented build. -->
+  <Target Name="SelectRevealAssembly" AfterTargets="Build" Condition="'$(InstrumentClocks)' != 'true'">
+    <PropertyGroup>
+      <RevealAssembly Condition="'$(RevealAssembly)' == ''">$(HostDir)/LiveMarkdown.Avalonia.dll</RevealAssembly>
+    </PropertyGroup>
+    <Copy SourceFiles="$(RevealAssembly)" DestinationFolder="$(TargetDir)"/>
+  </Target>
+
+  <UsingTask TaskName="ClockWeaver" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"
+             Condition="'$(InstrumentClocks)' == 'true'">
+    <Task>
+      <Reference Include="$(HostDir)/Mono.Cecil.dll"/>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)ClockWeaver.cs"/>
+    </Task>
+  </UsingTask>
+
+  <!-- Only replace runtime copy items. Compile against the unchanged host, and
+       always weave from those originals, never the output of a previous build. -->
+  <Target Name="WeaveShotClocks" AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(InstrumentClocks)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(RevealAssembly)' != ''" Text="Clock instrumentation requires the original LiveMarkdown assembly."/>
+    <PropertyGroup>
+      <_Stage>$(IntermediateOutputPath)ShotClocks</_Stage>
+    </PropertyGroup>
+    <ClockWeaver HostDir="$(HostDir)" StageDir="$(_Stage)" Mode="$(Configuration)"/>
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+          Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'Everywhere.Core' or '%(ReferenceCopyLocalPaths.Filename)' == 'LiveMarkdown.Avalonia'"/>
+      <ReferenceCopyLocalPaths Include="$(_Stage)/*.dll;$(_Stage)/*.pdb"/>
+      <FileWrites Include="$(_Stage)/*.dll;$(_Stage)/*.pdb"/>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CheckHost" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(HostDir)/Everywhere.Modding.Testing.dll')" Text="Build Everywhere.Core.Tests in Release first. See experiments/Everywhere/README.md."/>
+  </Target>
+</Project>

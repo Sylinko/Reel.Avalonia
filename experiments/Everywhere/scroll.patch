@@ -1,0 +1,22 @@
+diff --git a/src/Everywhere.Core/Views/Chat/ChatMessageItemsControl.StreamingScroll.cs b/src/Everywhere.Core/Views/Chat/ChatMessageItemsControl.StreamingScroll.cs
+--- a/src/Everywhere.Core/Views/Chat/ChatMessageItemsControl.StreamingScroll.cs
++++ b/src/Everywhere.Core/Views/Chat/ChatMessageItemsControl.StreamingScroll.cs
+@@ -31,2 +31,6 @@ public sealed partial class ChatMessageItemsControl
+
++    // [TEMPORARY] Reel experiment: keep the actual scroll curve, change only its source of elapsed time.
++    private static long StreamingTimestamp =>
++        AppContext.GetData("Reel.ShotTimestamp") is Func<long> now ? now() : Stopwatch.GetTimestamp();
++
+     private readonly Dictionary<ChatPresentationRow, StreamingRowLayout> _streamingRowLayouts = new(ReferenceEqualityComparer.Instance);
+@@ -139,3 +143,3 @@ public sealed partial class ChatMessageItemsControl
+
+-        _streamingScrollFrameTime = Stopwatch.GetTimestamp();
++        _streamingScrollFrameTime = StreamingTimestamp;
+         RequestStreamingScrollFrame();
+@@ -208,4 +212,4 @@ public sealed partial class ChatMessageItemsControl
+
+-            var elapsed = Math.Clamp(Stopwatch.GetElapsedTime(_streamingScrollFrameTime).TotalSeconds, 0d, 0.1d);
+-            _streamingScrollFrameTime = Stopwatch.GetTimestamp();
++            var elapsed = Math.Clamp(Stopwatch.GetElapsedTime(_streamingScrollFrameTime, StreamingTimestamp).TotalSeconds, 0d, 0.1d);
++            _streamingScrollFrameTime = StreamingTimestamp;
+             var hasMovement = false;

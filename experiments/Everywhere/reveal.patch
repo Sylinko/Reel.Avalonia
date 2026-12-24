@@ -1,0 +1,33 @@
+--- a/src/LiveMarkdown.Avalonia/Controls/MarkdownTextBlock.StreamingReveal.cs
++++ b/src/LiveMarkdown.Avalonia/Controls/MarkdownTextBlock.StreamingReveal.cs
+@@ -132,5 +132,5 @@
+
+         var state = _reveal;
+-        var now = Stopwatch.GetTimestamp();
++        var now = StreamingTextRevealHandler.ShotTimestamp;
+         if (StreamingRevealMode == MarkdownStreamingRevealMode.Character)
+         {
+@@ -177,5 +177,5 @@
+         var riseDuration = riseOffset > 0 ? StreamingRevealRiseDuration : TimeSpan.Zero;
+         var spanDuration = riseDuration > fadeDuration ? riseDuration : fadeDuration;
+-        var now = Stopwatch.GetTimestamp();
++        var now = StreamingTextRevealHandler.ShotTimestamp;
+         for (var i = state.Spans.Count - 1; i >= 0; i--)
+         {
+--- a/src/LiveMarkdown.Avalonia/Controls/StreamingTextRevealHandler.cs
++++ b/src/LiveMarkdown.Avalonia/Controls/StreamingTextRevealHandler.cs
+@@ -14,4 +14,7 @@
+ internal sealed class StreamingTextRevealHandler(Action<StreamingRevealSnapshot> completed) : CompositionCustomVisualHandler
+ {
++    internal static long ShotTimestamp =>
++        AppContext.GetData("Reel.ShotTimestamp") is Func<long> now ? now() : Stopwatch.GetTimestamp();
++
+     internal static readonly object Clear = new();
+     private StreamingRevealSnapshot? _snapshot;
+@@ -26,5 +29,5 @@
+             // Include the time spent waiting for the compositor batch. Subsequent frames
+             // need only the compositor clock, even if the UI thread is blocked.
+-            _latestStart = CompositionNow - Stopwatch.GetElapsedTime(snapshot.LatestTimestamp);
++            _latestStart = CompositionNow - Stopwatch.GetElapsedTime(snapshot.LatestTimestamp, ShotTimestamp);
+             RegisterForNextAnimationFrameUpdate();
+         }

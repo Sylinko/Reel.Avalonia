@@ -9,6 +9,9 @@
     <File Path="README.md"/>
     <File Path="Settings.XamlStyler"/>
   </Folder>
+  <Folder Name="/Experiments/">
+    <Project Path="experiments/Reel.Avalonia.Experiments.csproj"/>
+  </Folder>
   <Project Path="src/Reel.Avalonia.csproj"/>
   <Project Path="headless/Reel.Avalonia.Headless.csproj"/>
   <Project Path="ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
