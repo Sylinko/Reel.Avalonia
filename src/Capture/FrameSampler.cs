@@ -11,11 +11,12 @@ internal sealed class FrameSampler
     public PixelSize Size => _latest.Size;
 
     private BufferedFrame _latest;
+    private BufferedFrame _prepared;
+    private PixelRect? _region;
+    private byte[]? _cropPixels;
     private ReadOnlyMemory<byte> _previousSample;
     private byte[] _pixels = [];
     private List<FrameCapture>? _captures;
-    private bool _hasSample;
-    private bool _isFresh;
     private long _stepStart;
 
     public void Observe(RenderedFrame frame)
@@ -24,7 +25,7 @@ internal sealed class FrameSampler
         {
             throw new NotSupportedException($"Expected a BGRA8 or RGBA8 framebuffer, got {frame.Format}.");
         }
-        if (_hasSample && frame.Size != Size)
+        if (_prepared.Number > 0 && frame.Size != Size)
         {
             throw new InvalidOperationException($"The window changed pixel size during recording: {Size} to {frame.Size}.");
         }
@@ -47,7 +48,6 @@ internal sealed class FrameSampler
             }
         }
 
-        _isFresh = true;
         _latest = new BufferedFrame(
             _latest.Number + 1,
             frame.CompositionTime,
@@ -71,11 +71,26 @@ internal sealed class FrameSampler
         }
     }
 
+    public void SetRegion(PixelRect region)
+    {
+        if (_captures is null || _region != null || _prepared.Number > 0)
+        {
+            throw new InvalidOperationException("Set the recording region once before the first sample.");
+        }
+        if (region.X < 0 || region.Y < 0 || region.Width <= 0 || region.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(region), region, "Use a non-empty rectangle with a nonnegative origin.");
+        }
+        _region = region;
+    }
+
     public void End()
     {
         _captures = null;
         _previousSample = default;
-        _hasSample = false;
+        _prepared = default;
+        _region = null;
+        _cropPixels = null;
     }
 
     public FrameSample Sample(int index, TimeSpan position, FrameQueue writer, MotionTracker motion)
@@ -85,27 +100,65 @@ internal sealed class FrameSampler
             throw new InvalidOperationException("No framebuffer was captured before the first sample.");
         }
 
-        var held = _hasSample && !_isFresh;
-        if (_isFresh)
+        // A hold reuses the prepared pixels. A new take can select another region
+        // from the same unlock, so End resets only the prepared frame.
+        var held = _prepared.Number == _latest.Number;
+        if (!held)
         {
-            Normalize(_pixels, _latest.Format, _latest.AlphaFormat);
-            _latest = _latest with { Format = PixelFormat.Rgba8888, AlphaFormat = AlphaFormat.Unpremul };
-            _isFresh = false;
+            _prepared = _region is { } region ? Crop(region) : PrepareWindow();
         }
-        _hasSample = true;
 
         // End the step before image analysis, as for takes without motion watches.
         var stepTicks = Stopwatch.GetElapsedTime(_stepStart).Ticks;
         // Compare before submitting: the queue may give us the very same slot back.
         // The writer only reads these bytes. No extra image copy or queue lock is needed.
         var previous = _previousSample.Span;
-        var current = _latest.Pixels.Span;
+        var current = _prepared.Pixels.Span;
         var changed = !held && !current.SequenceEqual(previous);
-        motion.Observe(index, Size, previous, current, changed);
-        var (submitted, waitTicks) = writer.WriteSample(_latest);
+        motion.Observe(index, _prepared.Size, previous, current, changed);
+        var (submitted, waitTicks) = writer.WriteSample(_prepared);
         _previousSample = submitted;
         _stepStart = Stopwatch.GetTimestamp();
         return new FrameSample(index, position.Ticks, _captures.Count - 1, held, changed, stepTicks, waitTicks);
+    }
+
+    private BufferedFrame PrepareWindow()
+    {
+        Normalize(_pixels, _latest.Format, _latest.AlphaFormat);
+        _latest = _latest with { Format = PixelFormat.Rgba8888, AlphaFormat = AlphaFormat.Unpremul };
+        return _latest;
+    }
+
+    private BufferedFrame Crop(PixelRect region)
+    {
+        // The first framebuffer may arrive after SetRegion. Check before
+        // computing byte offsets, without overflowing Right or Bottom.
+        if (region.X > Size.Width - region.Width || region.Y > Size.Height - region.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(region), region, $"The region must fit within {Size} window pixels.");
+        }
+        if (region.Size == Size)
+        {
+            return PrepareWindow();
+        }
+
+        var stride = region.Width * 4;
+        var pixels = _cropPixels ??= GC.AllocateUninitializedArray<byte>(stride * region.Height);
+        for (var y = 0; y < region.Height; y++)
+        {
+            var offset = (region.Y + y) * _latest.RowBytes + region.X * 4;
+            _pixels.AsSpan(offset, stride).CopyTo(pixels.AsSpan(y * stride));
+        }
+
+        Normalize(pixels, _latest.Format, _latest.AlphaFormat);
+        return _latest with
+        {
+            Size = region.Size,
+            RowBytes = stride,
+            Pixels = pixels,
+            Format = PixelFormat.Rgba8888,
+            AlphaFormat = AlphaFormat.Unpremul
+        };
     }
 
     internal static void Normalize(Span<byte> pixels, PixelFormat format, AlphaFormat alpha)

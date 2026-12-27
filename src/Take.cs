@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Text.Json;
+using Avalonia;
 
 namespace Reel.Avalonia;
 
@@ -51,10 +52,16 @@ public sealed class Take : IReviewSource
     /// <summary>Output frames per second.</summary>
     public int Fps { get; }
 
-    /// <summary>Source width in physical pixels, before any encoder padding.</summary>
+    /// <summary>
+    /// Position of the recorded top left pixel in the window's client framebuffer.
+    /// Add this offset to a motion report's X and Y to recover window coordinates.
+    /// </summary>
+    public PixelPoint SourceOrigin { get; }
+
+    /// <summary>Recorded width in physical pixels, before any encoder padding.</summary>
     public int Width { get; }
 
-    /// <summary>Source height in physical pixels, before any encoder padding.</summary>
+    /// <summary>Recorded height in physical pixels, before any encoder padding.</summary>
     public int Height { get; }
 
     /// <summary>Number of output positions, including holds.</summary>
@@ -117,9 +124,11 @@ public sealed class Take : IReviewSource
         List<ShotMarker> markers,
         List<FrameCapture> captures,
         List<FrameSample> frames,
-        IReadOnlyList<MotionReport> regions)
+        IReadOnlyList<MotionReport> regions,
+        PixelPoint sourceOrigin = default)
     {
         Fps = fps;
+        SourceOrigin = sourceOrigin;
         Width = width;
         Height = height;
         CompositionOriginTicks = origin;

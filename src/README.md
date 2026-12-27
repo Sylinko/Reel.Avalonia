@@ -22,7 +22,7 @@ finally
 }
 ```
 
-Choose a fresh directory for each run. This example records two seconds of transparent-capable PNG frames and a `take.reel.json` timeline. Add actions inside the shot and use `shot.ExpectMotion` to check a region of the window.
+Choose a fresh directory for each run. This example records two seconds of transparent-capable PNG frames and a `take.reel.json` timeline. Add actions inside the shot and use `shot.ExpectMotion("send", sendButton)` to check a control. To record only part of the window, pass `region: CaptureRegion.FromControl(panel)` or another [fixed region](https://github.com/Sylinko/Reel.Avalonia/blob/main/headless/README.md#choose-a-fixed-region) to `RecordAsync`.
 
 ## Choose an output
 

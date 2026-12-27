@@ -110,6 +110,29 @@ To exercise the underlying recorder without FFmpeg, run this from the repository
 dotnet test tests/Reel.Avalonia.Tests -f net11.0 --filter FullyQualifiedName~WindowRecorderTests
 ```
 
+## Frame a control or a group
+
+Pass `region: CaptureRegion.FromControl(chatPanel)` to `RecordAsync` to record just that panel. To include several controls, frame them together and add padding for shadows. Here the text box starts empty and the Send button starts disabled:
+
+```csharp
+var area = CaptureRegion.FromControls(messageBox, sendButton).WithPadding(16);
+var take = await recorder.RecordAsync(
+    output: FFmpeg.Mp4("artifacts/composer.mp4"),
+    fps: 60,
+    region: area,
+    play: shot =>
+    {
+        shot.WatchMotion("text", messageBox);
+        shot.ExpectMotion("send", sendButton, minTailFrames: 6);
+        shot.AdvanceToFrame(12);
+        messageBox.Text = "Hello";
+        sendButton.IsEnabled = true;
+        return shot.CutAtFrame(60);
+    });
+```
+
+Reel crops the composited window, so the background, overlapping controls and the space between them stay in the shot. The frame locks before the script starts. Each watch locks when you call it. Use `CaptureRegion.Create` for a one-off rule or [implement `ICaptureRegion`](headless/README.md#reuse-a-framing-rule) to share one across shots. Try the [Daylight close-up](samples/Daylight/README.md#frame-a-close-up).
+
 ## Script a real interaction
 
 - **Streaming text:** the [Everywhere chat shot](samples/Everywhere/README.md) uses the application's own window and an offline model. Set `REEL_SAMPLE_SCALE=2` for a denser render. Use the [shot script](samples/Everywhere/Program.cs) rather than the older clock probes.
@@ -149,7 +172,7 @@ In one [Everywhere chat recording](samples/Everywhere/README.md), the task compl
 | Require continuous movement | `shot.WatchMotion("spinner", rect, maxStillFrames: 2)` | `LongPause` for an entire run of three or more unchanged samples. Stop the watch before intentional holds. |
 | Just measure | `shot.WatchMotion("reply", rect)` | None. A static region can be intentional. |
 
-Use a unique name per take and a nonempty `PixelRect` inside the source image. Convert DIPs with `PixelRect.FromRect(bounds, scale)`. Each watch includes at least one sample, from the current cue until `shot.StopWatching(name)` or the cut. All intervals include `StartFrame` and exclude `EndFrame`.
+Use a unique name per take. Pass a control or [capture region](#frame-a-control-or-a-group) for automatic positioning. A `PixelRect` must be nonempty and relative to the recorded image, before encoder padding. Each watch includes at least one sample, from the current cue until `shot.StopWatching(name)` or the cut. All intervals include `StartFrame` and exclude `EndFrame`.
 
 Read `take.Review` in C# or `Review` in the JSON. `Status` is `NotChecked` for observation alone, `Passed` when all requested checks pass or `NeedsReview` when any fail. Each entry in `Findings` names a region, interval, kind, observed count and limit. A failed check preserves the media. To make a test fail, assert the status **after** saving the visual evidence. Try the [deliberately early cut](samples/Everywhere/README.md#try-a-deliberately-early-cut).
 

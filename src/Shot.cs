@@ -51,6 +51,7 @@ public sealed class Shot
     private readonly Action<int, TimeSpan> _sample;
     private readonly List<ShotMarker> _markers;
     private readonly MotionTracker _motion;
+    private readonly Func<ICaptureRegion, PixelRect> _resolveRegion;
     private bool _isActive;
     private bool _isStepping;
 
@@ -60,6 +61,7 @@ public sealed class Shot
         Action<int, TimeSpan> sample,
         List<ShotMarker> markers,
         MotionTracker motion,
+        Func<ICaptureRegion, PixelRect> resolveRegion,
         TimeProvider timeProvider,
         CancellationToken token)
     {
@@ -68,6 +70,7 @@ public sealed class Shot
         _sample = sample;
         _markers = markers;
         _motion = motion;
+        _resolveRegion = resolveRegion;
         TimeProvider = timeProvider;
         CancellationToken = token;
     }
@@ -159,7 +162,7 @@ public sealed class Shot
     }
 
     /// <summary>
-    /// Track changes in a physical pixel rectangle from this cue until StopWatching or the cut.
+    /// Track changes in recording-local pixels before encoder padding, from this cue until StopWatching or the cut.
     /// The name must be unique within the take. Leave maxStillFrames null to observe only;
     /// otherwise report runs of more than this many consecutive unchanged samples.
     /// </summary>
@@ -170,7 +173,7 @@ public sealed class Shot
     }
 
     /// <summary>
-    /// Require a visible change followed by at least minTailFrames unchanged samples before
+    /// Require a change in recording-local pixels followed by at least minTailFrames unchanged samples before
     /// StopWatching or the cut. An unmet expectation appears in Take.Review, not as a recording error.
     /// </summary>
     public void ExpectMotion(string name, PixelRect region, int minTailFrames = 0)
@@ -202,6 +205,13 @@ public sealed class Shot
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         return CutAtFrame(checked(Frame + count));
+    }
+
+    internal PixelRect ResolveRegion(ICaptureRegion region)
+    {
+        CheckMotionCue();
+        ArgumentNullException.ThrowIfNull(region);
+        return _resolveRegion(region);
     }
 
     internal static TimeSpan TimeAt(int frame, int fps) =>

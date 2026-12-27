@@ -16,7 +16,7 @@ public readonly record struct MotionPause(int StartFrame, int EndFrame, int Held
 }
 
 /// <summary>
-/// Exact changes in a physical pixel rectangle before encoding. The initial image
+/// Changes in a physical pixel rectangle relative to the recorded image. The initial image
 /// is a baseline, not motion. A watch starting later compares its first sample
 /// with the preceding output frame, including changes made at the starting cue.
 /// </summary>
@@ -25,10 +25,10 @@ public sealed class MotionReport
     /// <summary>Unique watch name within this take.</summary>
     public string Name { get; }
 
-    /// <summary>Left edge in source pixels, before any encoder padding.</summary>
+    /// <summary>Left edge relative to the recorded image, before any encoder padding.</summary>
     public int X { get; }
 
-    /// <summary>Top edge in source pixels.</summary>
+    /// <summary>Top edge relative to the recorded image, in pixels.</summary>
     public int Y { get; }
 
     /// <summary>Width in source pixels.</summary>

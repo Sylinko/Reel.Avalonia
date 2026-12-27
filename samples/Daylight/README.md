@@ -16,6 +16,16 @@ Open `take.review.png` first. It shows the two clicks and the last visible chang
 
 The full take contains 128 PNGs at 840 × 330, 25 fps (5.12 seconds). In `take.reel.json`, the `sunset` and `sunrise` markers are **input** cues at frames 16 and 80. The switch first moves at frames 17 and 81 in this recording.
 
+## Frame a close-up
+
+```sh
+dotnet run --project samples/Daylight -c Release -e REEL_DAYLIGHT_CROP=1 -- artifacts/daylight/crop
+```
+
+The switch draws the whole landscape, so [the shot](Program.cs) uses `CaptureRegion.FromRect` to select just the track. Padding adds 70 DIPs on each side and 46 above and below for a fixed 320 × 180 close-up. Both `ExpectMotion` calls still watch the unpadded track. Reel maps it into the crop; the clicks stay in window coordinates.
+
+Omit `-e REEL_DAYLIGHT_CROP=1` for the full window.
+
 ## Rebuild the README loop
 
 With FFmpeg on PATH, run this after the full take:

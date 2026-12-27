@@ -1,4 +1,5 @@
-﻿using Avalonia.Controls;
+﻿using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Reel.Avalonia.Capture;
@@ -45,9 +46,28 @@ public sealed class WindowRecorder : IDisposable
     /// <param name="cancellationToken">Cancels between steps and during cooperative output.</param>
     /// <param name="timeout">Real time budget, five minutes by default. Cannot preempt blocking user code.</param>
 #pragma warning disable CA1068 // Keep the fourth positional argument compatible with existing shot scripts.
+    public Task<Take> RecordAsync(
+        IFrameOutput output,
+        int fps,
+        Func<Shot, ShotEnd> play,
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null) =>
+        RecordAsync(output, fps, null, play, cancellationToken, timeout);
+
+    /// <summary>
+    /// Record a fixed crop of the composited window. Resolve the region once on the UI thread
+    /// after initial layout and before play. Later movement never changes the framing.
+    /// </summary>
+    /// <param name="output">Fresh destination owned by the recorder for this take.</param>
+    /// <param name="fps">Positive integer samples per second, up to 1000.</param>
+    /// <param name="region">A fixed region such as <see cref="CaptureRegion.FromControl"/>, or null for the full window.</param>
+    /// <param name="play">Synchronous script. Pixel watches use the recorded image's origin.</param>
+    /// <param name="cancellationToken">Cancels between steps and during cooperative output.</param>
+    /// <param name="timeout">Real time budget, five minutes by default.</param>
     public async Task<Take> RecordAsync(
         IFrameOutput output,
         int fps,
+        ICaptureRegion? region,
         Func<Shot, ShotEnd> play,
         CancellationToken cancellationToken = default,
         TimeSpan? timeout = null)
@@ -80,7 +100,7 @@ public sealed class WindowRecorder : IDisposable
                     throw new IOException($"Refusing to overwrite the timeline: {path}");
                 }
 
-                var take = await PlayAsync(output, fps, play, budget.Token);
+                var take = await PlayAsync(output, fps, region, play, budget.Token);
                 budget.Token.ThrowIfCancellationRequested();
                 await output.CompleteAsync(budget.Token);
                 if (path != null)
@@ -119,7 +139,8 @@ public sealed class WindowRecorder : IDisposable
         _source.Dispose();
     }
 
-    private async Task<Take> PlayAsync(IFrameOutput output, int fps, Func<Shot, ShotEnd> play, CancellationToken token)
+    private async Task<Take> PlayAsync(
+        IFrameOutput output, int fps, ICaptureRegion? region, Func<Shot, ShotEnd> play, CancellationToken token)
     {
         var markers = new List<ShotMarker>();
         var captures = new List<FrameCapture>();
@@ -128,8 +149,8 @@ public sealed class WindowRecorder : IDisposable
         using var worker = CancellationTokenSource.CreateLinkedTokenSource(token);
         var writer = new FrameQueue(3, WriteAsync, cancellationToken: worker.Token);
         long origin;
-        int width;
-        int height;
+        PixelRect? crop = null;
+        PixelRect recorded;
         try
         {
             // No asynchronous suspension while any of the shared clocks is stopped.
@@ -144,10 +165,20 @@ public sealed class WindowRecorder : IDisposable
                 // Pending application delays end at the cut. The independent writer
                 // token remains valid while it drains the last frames and publishes.
                 using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-                var shot = new Shot(fps, Advance, Sample, markers, motion, dispatcher.ApplicationTime, lifetime.Token);
+                var shot = new Shot(fps, Advance, Sample, markers, motion, ResolveWatch, dispatcher.ApplicationTime, lifetime.Token);
                 try
                 {
-                    shot.Play(play);
+                    shot.Play(current =>
+                    {
+                        // Shot.Play has pumped the initial dispatcher jobs. Frame the scene
+                        // now, before the first scripted action can move a target.
+                        if (region != null)
+                        {
+                            crop = region.Resolve(_window);
+                            _sampler.SetRegion(crop.Value);
+                        }
+                        return play(current);
+                    });
                 }
                 finally
                 {
@@ -159,8 +190,7 @@ public sealed class WindowRecorder : IDisposable
                 _sampler.End();
             }
 
-            width = _sampler.Size.Width;
-            height = _sampler.Size.Height;
+            recorded = crop ?? new PixelRect(_sampler.Size);
 
             // Shot.Play runs synchronously and deactivates the shot before these clock scopes end.
             // ReSharper disable AccessToDisposedClosure
@@ -197,7 +227,21 @@ public sealed class WindowRecorder : IDisposable
         }
 
         var regions = motion.Complete(frames);
-        return new Take(fps, width, height, origin, checked((int)counts.Dropped), markers, captures, frames, regions);
+        return new Take(fps, recorded.Width, recorded.Height, origin, checked((int)counts.Dropped),
+            markers, captures, frames, regions, recorded.Position);
+
+        PixelRect ResolveWatch(ICaptureRegion target)
+        {
+            var bounds = target.Resolve(_window);
+            if (crop is not { } area) return bounds;
+
+            var visible = bounds.Intersect(area);
+            if (visible == default)
+            {
+                throw new ArgumentOutOfRangeException(nameof(target), bounds, "The motion target is outside the recorded area.");
+            }
+            return new PixelRect(visible.X - area.X, visible.Y - area.Y, visible.Width, visible.Height);
+        }
 
         ValueTask WriteAsync(BufferedFrame frame, CancellationToken writerToken) =>
             output.WriteAsync(new VideoFrame(checked((int)frame.Number - 1), fps, frame.Size, frame.Pixels), writerToken);

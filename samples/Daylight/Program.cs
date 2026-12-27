@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -9,7 +9,10 @@ using Reel.Avalonia.Samples.Daylight;
 var directory = Path.GetFullPath(args.SingleOrDefault() ??
     Path.Combine("artifacts", "daylight", DateTime.Now.ToString("yyyyMMdd-HHmmss")));
 
-using var session = HeadlessUnitTestSession.StartNew(typeof(DaylightApp));
+var shouldCrop = Environment.GetEnvironmentVariable("REEL_DAYLIGHT_CROP") == "1";
+
+// Dispatch can resume us on the session thread. Synchronous disposal would wait for itself.
+await using var session = HeadlessUnitTestSession.StartNew(typeof(DaylightApp));
 var take = await session.Dispatch(async () =>
 {
     var window = new Window { Width = 840, Height = 330, Content = new DaylightSwitch() };
@@ -17,12 +20,13 @@ var take = await session.Dispatch(async () =>
     try
     {
         window.Show();
+        var track = CaptureRegion.FromRect(DaylightSwitch.TrackBounds);
         var result = await recorder.RecordAsync(
             output: PngSequence.ToDirectory(directory),
             fps: 25,
+            region: shouldCrop ? track.WithPadding(new Thickness(70, 46)) : null,
             play: shot =>
             {
-                var track = PixelRect.FromRect(DaylightSwitch.TrackBounds, window.RenderScaling);
                 shot.AdvanceToFrame(16);
                 shot.Mark("sunset");
                 shot.ExpectMotion("night", track, minTailFrames: 6);
