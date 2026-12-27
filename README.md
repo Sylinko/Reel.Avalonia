@@ -1,26 +1,36 @@
 <div align="center">
   <img src="img/icon-large.png" width="96" height="96" alt=""/>
   <h1>Reel.Avalonia</h1>
-  <p><strong>Record an Avalonia window from C# and see exactly when the UI settles.</strong></p>
+  <p><strong>Script the shot. Capture every frame. Know when to cut.</strong><br/>
+  A programmable Avalonia UI recording framework for developers and AI agents.</p>
   <p>
     <a href="https://www.nuget.org/packages/Reel.Avalonia"><img src="https://img.shields.io/nuget/v/Reel.Avalonia?style=flat-square" alt="NuGet"/></a>
     <a href="#choose-a-package"><img src="https://img.shields.io/badge/Avalonia-12-6654DB?style=flat-square" alt="Avalonia 12"/></a>
     <a href="global.json"><img src="https://img.shields.io/badge/.NET-8%20%7C%2010%20%7C%2011-512BD4?style=flat-square" alt=".NET 8, 10 and 11"/></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-147D77?style=flat-square" alt="MIT license"/></a>
   </p>
-  <a href="samples/Daylight/README.md"><img src="img/daylight.gif" width="840" alt="An Avalonia switch slides to night as the sun sets over a lake, then back to daylight."/></a>
-  <p><a href="samples/Daylight/Program.cs">Shot script</a> · <a href="img/daylight-review.png">Contact sheet</a> · <a href="#record-a-first-shot">Quick start</a> · <a href="#check-the-cut">Motion checks</a></p>
 </div>
 
-The switch above is a real Avalonia `ToggleButton`. The script clicks it twice. Avalonia animates the landscape, and Reel records every step without a desktop session. The second click lands on frame **80**. The switch starts moving on **81** and settles on **114**.
+- **Event-driven shots:** In C#, [cue actions](#timing-a-shot) by frame or when the app is ready.
+- **Guided recording:** Follow live prompts as you operate the [Windows desktop demo](samples/Desktop/README.md).
+- **Clock control:** Step Avalonia's clocks frame by frame in [Headless](headless/README.md).
+- **Timeline analysis:** Compare app events with [UI changes](#check-the-cut) and [recording delays](#did-recording-slow-down).
+- **Flexible output:** Export MP4, PNG sequences or [ProRes 4444](ffmpeg-native/README.md#keep-alpha-for-compositing), or [use your own writer](ffmpeg/README.md#supply-your-own-writer).
 
-Try it from a checkout with the [.NET 11 SDK](global.json). No FFmpeg or test runner needed:
+<div align="center">
+  <a href="samples/Daylight/README.md"><img src="img/daylight.gif" width="840" alt="An Avalonia switch slides to night as the sun sets over a lake, then back to daylight."/></a>
+  <p><a href="samples/Daylight/Program.cs">Shot script</a> · <a href="img/daylight-review.png">Contact sheet</a> · <a href="#record-a-first-shot">Quick start</a></p>
+</div>
+
+**Where would you cut?** The script clicks a real Avalonia `ToggleButton` twice. The second click lands on frame **80**. The switch starts moving on **81** and settles on **114**. With six still frames required, the earliest safe cut is just after frame **120**.
+
+Run the shot from a checkout with the [.NET 11 SDK](global.json). No desktop session, FFmpeg or test runner needed:
 
 ```sh
 dotnet run --project samples/Daylight -c Release
 ```
 
-Open `take.review.png` in the printed directory. You'll find 128 PNGs and a `take.reel.json` timeline next to it. Try [cutting ten frames earlier](samples/Daylight/README.md): the sun is up, but the switch hasn't held still for the six frames the shot requires. Reel reports `ShortTail` and keeps the recording.
+Open `take.review.png` in the printed directory, alongside 128 PNGs and the `take.reel.json` timeline. Try [shortening the shot to 118 frames](samples/Daylight/README.md): the sun is up, but only three still frames remain. Reel reports `ShortTail` and keeps the recording.
 
 ## Choose a package
 
@@ -108,7 +118,7 @@ dotnet test tests/Reel.Avalonia.Tests -f net11.0 --filter FullyQualifiedName~Win
 ### Timing a shot
 
 - Prepare the host, local data, services and model outside `RecordAsync`. This time is not in the video. The host owns the window and any application tasks.
-- Inside `play`, use ordinary synchronous C#. `AdvanceToFrame(30)` records frames 0–29 and cues frame 30. `AdvanceFrames(n)` is relative. `AdvanceTo` and `AdvanceBy` round a `TimeSpan` to the nearest output frame, ties up. Prefer absolute cues to avoid accumulating rounding errors. You cannot rewind.
+- Inside `play`, use ordinary synchronous C#. `AdvanceToFrame(30)` records frames 0 through 29 and cues frame 30. `AdvanceFrames(n)` is relative. `AdvanceTo` and `AdvanceBy` round a `TimeSpan` to the nearest output frame, ties up. Prefer absolute cues to avoid accumulating rounding errors. You cannot rewind.
 - Use `shot.RunUntil(task, maxFrames: 180)` or `shot.RunUntil(() => ready, maxFrames: 180)`. They test immediately and keep recording up to the budget. Task failures propagate. Do not block, start a nested dispatcher loop or call `.Wait()`. Three seconds of **output** at 60 fps need not take three seconds of wall time.
 - For an application delay, [choose its clock](headless/README.md#choose-which-clock-a-delay-uses). `shot.Delay(duration)` follows adjusted time; `shot.Delay(duration, ShotTime.Wall)` follows real time. Neither advances the script. Use `RunUntil` to drive the task. An application can accept `shot.TimeProvider` and `shot.CancellationToken` without referencing Reel. The token is cancelled at the cut; recording timeouts use wall time.
 - Mark meaningful cues with `shot.Mark("reply.completed")`. Finishing a task is not a paint receipt. Keep a tail with `return shot.CutAfterFrames(30);` or cut at a fixed exclusive boundary with `return shot.CutAtFrame(204);`. Confirm the final content and inspect the resulting frames.
@@ -131,7 +141,7 @@ The recorder steps Avalonia's dispatcher, media and composition clocks together,
 
 ### Check the cut
 
-In one [Everywhere chat recording](samples/Everywhere/README.md), the task completed on frame **141**. The final line kept fading in until **152**, and the Send button changed through **158**. The first safe exclusive cut for six still frames was **165**: frames 159–164 were all needed. Set that expectation on each region instead of assuming the task's completion time is the cut.
+In one [Everywhere chat recording](samples/Everywhere/README.md), the task completed on frame **141**. The final line kept fading in until **152**, and the Send button changed through **158**. The first safe exclusive cut for six still frames was **165**: frames 159 through 164 were all needed. Set that expectation on each region instead of assuming the task's completion time is the cut.
 
 | Intent | Script at the cue | What can fail |
 | --- | --- | --- |
