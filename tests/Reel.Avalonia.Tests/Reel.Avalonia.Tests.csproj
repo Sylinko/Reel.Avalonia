@@ -5,11 +5,19 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(ReelPackageVersion)' == ''">
     <ProjectReference Include="../../src/Reel.Avalonia.csproj"/>
     <ProjectReference Include="../../headless/Reel.Avalonia.Headless.csproj"/>
     <ProjectReference Include="../../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
     <ProjectReference Include="../../ffmpeg-native/Reel.Avalonia.FFmpeg.Native.csproj"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(ReelPackageVersion)' != ''">
+    <!-- Core and CLI must arrive transitively, just as they do for a recording host. -->
+    <PackageReference Include="Reel.Avalonia.Headless" VersionOverride="[$(ReelPackageVersion)]"/>
+    <PackageReference Include="Reel.Avalonia.FFmpeg.Native" VersionOverride="[$(ReelPackageVersion)]"/>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" PrivateAssets="all"/>
     <PackageReference Include="Sdcb.FFmpeg.runtime.windows-x64" Condition="$([MSBuild]::IsOSPlatform('Windows'))"/>
     <PackageReference Include="Avalonia.Headless" VersionOverride="$(TestAvaloniaVersion)"/>

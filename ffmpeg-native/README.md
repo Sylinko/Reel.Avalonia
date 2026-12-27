@@ -4,7 +4,7 @@ Record a video and read back its review frames **without an FFmpeg executable**.
 
 ## Set up the host
 
-Reference `Reel.Avalonia.FFmpeg.Native` (or [its project](Reel.Avalonia.FFmpeg.Native.csproj)) alongside your recorder. It brings in Reel's FFmpeg API and FFmpeg.AutoGen 7.1.1, not a set of native binaries. For the Windows x64 setup used here, add this to the **executable or test host**:
+Reference `Reel.Avalonia.FFmpeg.Native` (or [its project](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg-native/Reel.Avalonia.FFmpeg.Native.csproj)) alongside your recorder. It brings in Reel's FFmpeg API and FFmpeg.AutoGen 7.1.1, not a set of native binaries. For the Windows x64 setup used here, add this to the **executable or test host**:
 
 ```sh
 dotnet add package Sdcb.FFmpeg.runtime.windows-x64 --version 7.1.0
@@ -60,7 +60,7 @@ var output = NativeFFmpeg.Video("artifacts/overlay.mov", video =>
 });
 ```
 
-Pass this output to `RecordAsync`. ProRes 4444 takes 10-bit YUVA input here; Reel's original RGBA8 pixels do not gain precision. Transparent padding stays transparent. Do not specify a matte with `Preserve`. Both the codec and its profile must support alpha. For 4:4:4 H.264, Matroska or a CLI filter, see [the video options](../ffmpeg/README.md#keep-fine-colored-ui-detail). Codec parameters, swscale conversion and muxer options are separate. Configure a single local file, not a segmented or live output.
+Pass this output to `RecordAsync`. ProRes 4444 takes 10-bit YUVA input here; Reel's original RGBA8 pixels do not gain precision. Transparent padding stays transparent. Do not specify a matte with `Preserve`. Both the codec and its profile must support alpha. For 4:4:4 H.264, Matroska or a CLI filter, see [the video options](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg/README.md#keep-fine-colored-ui-detail). Codec parameters, swscale conversion and muxer options are separate. Configure a single local file, not a segmented or live output.
 
 ## Configure AutoGen directly
 
@@ -79,7 +79,7 @@ unsafe
 var take = await recorder.RecordAsync(output, 60, shot => shot.CutAfterFrames(120));
 ```
 
-`ConfigureCodec` runs before opening the codec; the explicit AVOptions are applied on open. `ConfigureMuxer` runs after adding the stream but before opening the file. The decoder equivalent is `new NativeDecoder("h264") { ConfigureCodec = ... }`. Hooks run synchronously on the worker. Pointers are borrowed only for the callback. Never free or retain them, replace IO or streams, or change frame layout, timing or ownership. A custom writer can instead derive from [VideoFileOutput](../ffmpeg/README.md#supply-your-own-writer).
+`ConfigureCodec` runs before opening the codec; the explicit AVOptions are applied on open. `ConfigureMuxer` runs after adding the stream but before opening the file. The decoder equivalent is `new NativeDecoder("h264") { ConfigureCodec = ... }`. Hooks run synchronously on the worker. Pointers are borrowed only for the callback. Never free or retain them, replace IO or streams, or change frame layout, timing or ownership. A custom writer can instead derive from [VideoFileOutput](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg/README.md#supply-your-own-writer).
 
 ## Reopen an existing take
 

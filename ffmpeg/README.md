@@ -17,7 +17,7 @@ var sheet = await ReelCli.SaveContactSheetAsync(take, "artifacts/chat.mp4");
 
 The example assumes an attached recorder and an already shown window. Import `Avalonia.Media` for `Colors`.
 
-The optional last line writes `chat.review.png` from the completed MP4. Call it while the Avalonia renderer is initialized. If FFmpeg is not on PATH, pass `executable:` to both calls. The decoder reads `take.Review.KeyFrames` in a single pass and removes odd-size padding. The sheet shows the encoded image; [motion checks](../README.md#check-the-cut) use source pixels before encoding.
+The optional last line writes `chat.review.png` from the completed MP4. Call it while the Avalonia renderer is initialized. If FFmpeg is not on PATH, pass `executable:` to both calls. The decoder reads `take.Review.KeyFrames` in a single pass and removes odd-size padding. The sheet shows the encoded image; [motion checks](https://github.com/Sylinko/Reel.Avalonia/blob/main/README.md#check-the-cut) use source pixels before encoding.
 
 ## Choose the encoder and decoder separately
 
@@ -32,7 +32,7 @@ var sheet = await ReelCli.SaveContactSheetAsync(take, path, decoder);
 
 Pass a fresh MP4 `path`. The encoder goes on the output side of the pipe; the decoder is an input option for review only. Omit the decoder for automatic selection. Each `WithOption` creates a new profile. You can also name another compatible encoder, e.g. `new FFmpegEncoder("libx265").WithOption("crf", "20")`. Explicit selections are not retried with a different codec.
 
-Set value-taking AVOptions with `WithOption(key, value)`. Remove a preset key with `WithoutOption("cq")` before switching rate control. For private keys outside the common set, Reel queries the selected executable's `-h encoder=...`, `decoder=...` or `muxer=...` declarations. Supply the decoder name when using private decoder keys. Values are individual arguments, not shell commands. For direct AVOptions or an in-process host, use [Native](../ffmpeg-native/README.md).
+Set value-taking AVOptions with `WithOption(key, value)`. Remove a preset key with `WithoutOption("cq")` before switching rate control. For private keys outside the common set, Reel queries the selected executable's `-h encoder=...`, `decoder=...` or `muxer=...` declarations. Supply the decoder name when using private decoder keys. Values are individual arguments, not shell commands. For direct AVOptions or an in-process host, use [Native](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg-native/README.md).
 
 Reel rejects CLI diagnostics for unused codec options, invalid nested options and substituted formats even after an exit code of zero. It cannot detect settings that a third-party encoder ignores without reporting a warning.
 
@@ -55,7 +55,7 @@ var output = ReelCli.Video("artifacts/ui.mkv", video =>
 
 Pass `output` to `RecordAsync`. The native backend accepts the same settings via `NativeFFmpeg.Video`. CLI also accepts a trusted simple filter chain, e.g. `video.Filter = "hflip"`. It runs before final color conversion. Filters must preserve frame count, order and dimensions; Reel checks the dimensions and final frame count, and rebuilds timestamps on the shot grid. Watch rectangles describe **source** pixels, not transformed geometry.
 
-Reel infers the muxer for .mp4, .mov, .mkv, .webm and .avi. Set `video.Container` for another compatible single-file muxer. Choose a codec suitable for that muxer. The default video input is limited BT.709 YUV420P. Use `FullRange = true` for full-range YUV or `Matrix = VideoMatrix.Bt601` for the 601 coefficients. RGB input has its own range and matrix handling. For transparent video see [ProRes 4444](../ffmpeg-native/README.md#keep-alpha-for-compositing).
+Reel infers the muxer for .mp4, .mov, .mkv, .webm and .avi. Set `video.Container` for another compatible single-file muxer. Choose a codec suitable for that muxer. The default video input is limited BT.709 YUV420P. Use `FullRange = true` for full-range YUV or `Matrix = VideoMatrix.Bt601` for the 601 coefficients. RGB input has its own range and matrix handling. For transparent video see [ProRes 4444](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg-native/README.md#keep-alpha-for-compositing).
 
 ## Read pixels without a running application
 
@@ -72,7 +72,7 @@ Pass distinct ascending display indices. Each callback borrows packed, straight-
 
 ## Supply your own writer
 
-For a custom single-file encoder, derive from [VideoFileOutput](VideoFileOutput.cs). Use `CodedSize` and `Fps` on the first write; write only to `Temporary`. Consume the borrowed pixels in `WriteFrameAsync`, drain and close the staging file in `FinishAsync`, and release resources in `CloseAsync` even if writing never began. The base handles validation, optional padding and matte, cancellation at operation boundaries, cleanup, timeline naming and publication. It does not launch a process. For sockets, multiple destinations or custom scheduling implement `IFrameOutput` instead.
+For a custom single-file encoder, derive from [VideoFileOutput](https://github.com/Sylinko/Reel.Avalonia/blob/main/ffmpeg/VideoFileOutput.cs). Use `CodedSize` and `Fps` on the first write; write only to `Temporary`. Consume the borrowed pixels in `WriteFrameAsync`, drain and close the staging file in `FinishAsync`, and release resources in `CloseAsync` even if writing never began. The base handles validation, optional padding and matte, cancellation at operation boundaries, cleanup, timeline naming and publication. It does not launch a process. For sockets, multiple destinations or custom scheduling implement `IFrameOutput` instead.
 
 ## Output contract
 

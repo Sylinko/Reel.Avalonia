@@ -1,14 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../eng/Package.props"/>
+
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>dev</VersionSuffix>
     <RootNamespace>Reel.Avalonia</RootNamespace>
-    <Authors>Sylinko</Authors>
-    <Description>Encode Reel shots and decode review frames in process with FFmpeg 7.1. Supply a compatible native runtime separately.</Description>
-    <PackageTags>avalonia;recording;ffmpeg;mp4;nvenc</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Encode and review Avalonia recordings in process with FFmpeg.AutoGen. Supply a compatible FFmpeg 7.1 runtime separately.</Description>
+    <PackageTags>avalonia;recording;ffmpeg;autogen;video;mp4;nvenc;prores</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -16,7 +12,5 @@
     <InternalsVisibleTo Include="Reel.Avalonia.Tests"/>
     <ProjectReference Include="../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
     <PackageReference Include="FFmpeg.AutoGen" PrivateAssets="compile;contentfiles;build;analyzers"/>
-    <None Include="README.md" Pack="true" PackagePath="/"/>
-    <None Include="../LICENSE" Pack="true" PackagePath="/"/>
   </ItemGroup>
 </Project>

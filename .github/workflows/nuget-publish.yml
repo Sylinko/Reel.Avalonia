@@ -1,0 +1,61 @@
+name: Publish NuGet packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+
+  publish:
+    needs: verify
+    if: github.repository == 'Sylinko/Reel.Avalonia'
+    runs-on: windows-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.1xx
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget
+          path: packages
+      - name: Check the complete release set before requesting credentials
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if (!$env:VERSION -or ($env:RELEASE_TAG -creplace '^v', '') -cne $env:VERSION) {
+            throw 'The verified version does not match the release tag.'
+          }
+          $ids = 'Reel.Avalonia', 'Reel.Avalonia.Headless', 'Reel.Avalonia.FFmpeg', 'Reel.Avalonia.FFmpeg.Native'
+          foreach ($id in $ids) {
+            foreach ($ext in 'nupkg', 'snupkg') {
+              Get-Item -LiteralPath "packages/$id.$env:VERSION.$ext" -ErrorAction Stop
+            }
+          }
+          "PACKAGE_IDS=$($ids -join ',')" >> $env:GITHUB_ENV
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push packages and matching symbols in dependency order
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          foreach ($id in $env:PACKAGE_IDS.Split(',')) {
+            dotnet nuget push "packages/$id.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

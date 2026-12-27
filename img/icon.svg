@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <title>Reel.Avalonia</title>
+  <defs>
+    <filter id="ambient" x="-50%" y="-70%" width="200%" height="250%">
+      <feGaussianBlur stdDeviation="15"/>
+    </filter>
+    <filter id="focus" x="-40%" y="-70%" width="180%" height="260%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <linearGradient id="rim" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset=".48" stop-color="#F2F5FF"/>
+      <stop offset="1" stop-color="#B8C8E8"/>
+    </linearGradient>
+    <linearGradient id="tape" x1="21%" y1="89%" x2="78%" y2="13%">
+      <stop stop-color="#393461"/>
+      <stop offset=".54" stop-color="#344468"/>
+      <stop offset="1" stop-color="#6588AB"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".26" y1="0" x2=".74" y2="1">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset=".5" stop-color="#EFF3FC"/>
+      <stop offset="1" stop-color="#C7D4ED"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2=".5" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="1" x2=".93" y2=".27">
+      <stop stop-color="#AD276B"/>
+      <stop offset=".46" stop-color="#F73958"/>
+      <stop offset="1" stop-color="#FF8136"/>
+    </linearGradient>
+    <linearGradient id="reflection" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset=".7" stop-color="#FFE1B4" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".35"/>
+    </linearGradient>
+    <path id="film" fill-rule="evenodd" d="M233 65a176 176 0 1 0 0 352a176 176 0 1 0 0-352Z
+      M208 99a41 41 0 1 1 0 82a41 41 0 1 1 0-82Z
+      M321 145a41 41 0 1 1 0 82a41 41 0 1 1 0-82Z
+      M313 267a41 41 0 1 1 0 82a41 41 0 1 1 0-82Z
+      M194 296a41 41 0 1 1 0 82a41 41 0 1 1 0-82Z
+      M129 193a41 41 0 1 1 0 82a41 41 0 1 1 0-82Z"/>
+    <clipPath id="shineClip">
+      <path d="M42 320C120 246 250 166 435 174V37H42Z"/>
+    </clipPath>
+    <path id="strip" d="M122.2 380C191 435 244 401 310 365Q380 326 440 347Q457 352 457 372
+      V423Q457 445 435 437C368 413 338 442 260 442C201 442 161 418 122.2 380Z"/>
+    <rect id="hole" x="-12" y="-8" width="24" height="16" rx="4.5"/>
+  </defs>
+
+  <!-- The film windings show through the five windows. -->
+  <circle cx="233" cy="258" r="174" fill="#231F4E" opacity=".3" filter="url(#ambient)"/>
+  <ellipse cx="236" cy="253" rx="176" ry="173" fill="url(#tape)"/>
+  <circle cx="233" cy="241" r="172" fill="url(#tape)"/>
+  <use xlink:href="#film" transform="translate(0 8)" fill="#171741" opacity=".48" filter="url(#focus)"/>
+  <use xlink:href="#film" transform="translate(0 5)" fill="#969FC0"/>
+  <use xlink:href="#film" fill="url(#glass)"/>
+  <use xlink:href="#film" fill="url(#shine)" clip-path="url(#shineClip)"/>
+  <use xlink:href="#film" fill="none" stroke="url(#rim)" stroke-width="3.5"/>
+  <circle cx="233" cy="241" r="23" fill="#FFFFFF"/>
+  <circle cx="233" cy="241" r="15" fill="#F63746"/>
+
+  <!-- The strip leaves the face tangentially. Four perforations per edge survive at small sizes. -->
+  <use xlink:href="#strip" fill="#612144" transform="translate(0 10)" opacity=".19" filter="url(#focus)"/>
+  <use xlink:href="#strip" fill="url(#tail)"/>
+  <path d="M122.2 380C191 435 244 401 310 365Q380 326 440 347Q457 352 457 372" fill="none" stroke="url(#reflection)" stroke-width="3"/>
+  <g fill="#FFFFFF">
+    <use xlink:href="#hole" transform="translate(302 389) rotate(-26)"/>
+    <use xlink:href="#hole" transform="translate(344 370) rotate(-19)"/>
+    <use xlink:href="#hole" transform="translate(389 359) rotate(-4)"/>
+    <use xlink:href="#hole" transform="translate(433 364) rotate(14)"/>
+    <use xlink:href="#hole" transform="translate(302 422) rotate(-9)"/>
+    <use xlink:href="#hole" transform="translate(345 414) rotate(-11)"/>
+    <use xlink:href="#hole" transform="translate(389 410) rotate(1)"/>
+    <use xlink:href="#hole" transform="translate(433 417) rotate(16)"/>
+  </g>
+</svg>
