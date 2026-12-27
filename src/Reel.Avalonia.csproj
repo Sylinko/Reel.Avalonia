@@ -14,6 +14,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia"/>
     <InternalsVisibleTo Include="Reel.Avalonia.Headless"/>
+    <InternalsVisibleTo Include="Reel.Avalonia.FFmpeg"/>
     <InternalsVisibleTo Include="Reel.Avalonia.Tests"/>
     <InternalsVisibleTo Include="Reel.Avalonia.Experiments"/>
   </ItemGroup>

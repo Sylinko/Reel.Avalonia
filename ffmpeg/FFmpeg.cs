@@ -9,7 +9,7 @@ namespace Reel.Avalonia;
 /// <summary>
 /// Output factories for the external FFmpeg executable. The package does not bundle native binaries.
 /// </summary>
-public static class FFmpeg
+public static partial class FFmpeg
 {
     /// <summary>
     /// Streams one constant-rate shot to a silent H.264 MP4. Odd dimensions are padded on the
@@ -20,156 +20,184 @@ public static class FFmpeg
     /// <param name="background">Opaque color behind transparent pixels. Defaults to black.</param>
     /// <param name="executable">FFmpeg executable name or path. Requires libx264.</param>
     public static IFrameOutput Mp4(string path, int crf = 16, Color? background = null, string executable = "ffmpeg")
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
-        ArgumentOutOfRangeException.ThrowIfNegative(crf);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(crf, 51);
-        if (background is { A: not 255 })
-        {
-            throw new ArgumentException("The MP4 background must be opaque.", nameof(background));
-        }
+        => Mp4(path, FFmpegEncoder.X264(crf), background, executable);
 
-        var destination = Path.GetFullPath(path);
-        if (!string.Equals(Path.GetExtension(destination), ".mp4", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("Expected an .mp4 destination.", nameof(path));
-        }
-        return Path.Exists(destination)
-            ? throw new IOException($"Refusing to overwrite {destination}.")
-            : new Mp4Output(destination, crf, background ?? Colors.Black, executable);
+    /// <summary>
+    /// Stream to an external FFmpeg process with an explicit MP4 video encoder and codec options.
+    /// No encoder substitution is attempted on failure.
+    /// </summary>
+    public static IFrameOutput Mp4(string path, FFmpegEncoder encoder, Color? background = null, string executable = "ffmpeg")
+    {
+        ArgumentNullException.ThrowIfNull(encoder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        return new CliOutput(path, VideoSettings.Mp4(path, encoder, background), executable, null);
     }
 
-    private sealed class Mp4Output(string path, int crf, Color background, string executable) : IFrameOutput
+    /// <summary>
+    /// Configure a single local video file. The callback runs once before recording starts.
+    /// </summary>
+    public static IFrameOutput Video(string path, Action<CliVideoOptions> configure, string executable = "ffmpeg")
     {
-        public string ReportPath { get; } = Path.ChangeExtension(path, ".reel.json");
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        var options = new CliVideoOptions();
+        configure(options);
+        return new CliOutput(path, new VideoSettings(path, options), executable, options.Filter);
+    }
 
-        private readonly string _temporary = Path.ChangeExtension(path, $"{Guid.NewGuid():N}.partial.mp4");
+    private sealed class CliOutput(string path, VideoSettings settings, string executable, string? filter)
+        : VideoFileOutput(path, settings.PreserveAlpha ? null : settings.Background, settings.PadToEven)
+    {
         private Process? _process;
         private Task<string>? _stderr;
-        private byte[]? _opaque;
-        private PixelSize _size;
-        private int _fps;
-        private int _next;
-        private bool _isClosed;
+        private Task<int>? _filteredCount;
 
-        public async ValueTask WriteAsync(VideoFrame frame, CancellationToken cancellationToken)
+        protected override async ValueTask WriteFrameAsync(ReadOnlyMemory<byte> pixels, int index, CancellationToken token)
         {
-            ObjectDisposedException.ThrowIf(_isClosed, this);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (frame.Index != _next || frame.Fps <= 0 || frame.Size.Width <= 0 || frame.Size.Height <= 0 ||
-                frame.Pixels.Length != checked(frame.Size.Width * frame.Size.Height * 4))
-            {
-                throw new ArgumentException($"Expected RGBA8 frame {_next} at a positive frame rate.", nameof(frame));
-            }
-
             if (_process == null)
             {
-                _size = frame.Size;
-                _fps = frame.Fps;
+                await CodecOptions.ValidateCliAsync(executable, settings.Encoder.Options, "encoder", settings.Encoder.Name, token)
+                    .ConfigureAwait(false);
+                await CodecOptions.ValidateCliAsync(executable, settings.MuxerOptions, "muxer", settings.Container, token)
+                    .ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
                 _process = Start();
+                if (filter != null) _filteredCount = ReadCountAsync(_process.StandardOutput);
                 // Drain stderr until the process exits, even if this frame's write is cancelled.
                 _stderr = _process.StandardError.ReadToEndAsync(CancellationToken.None);
-            }
-            else if (_size != frame.Size || _fps != frame.Fps)
-            {
-                throw new ArgumentException("MP4 size and frame rate must stay constant.", nameof(frame));
             }
 
             // Killing the child also releases a blocked write on platforms where redirected
             // stdin cannot be interrupted by the cancellation token alone.
-            await using var registration = cancellationToken.Register(Stop).ConfigureAwait(false);
+            await using var registration = token.Register(Stop).ConfigureAwait(false);
             try
             {
-                var pixels = Flatten(frame.Pixels);
-                await _process.StandardInput.BaseStream.WriteAsync(pixels, cancellationToken).ConfigureAwait(false);
-                _next++;
+                await _process.StandardInput.BaseStream.WriteAsync(pixels, token).ConfigureAwait(false);
             }
             catch (IOException error)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
                 Stop();
                 var message = await ReadErrorAsync().ConfigureAwait(false);
-                throw new IOException($"FFmpeg stopped accepting frame {frame.Index}. {message}", error);
+                throw new IOException($"FFmpeg ({settings.Encoder.Name}) stopped accepting frame {index}. {message}", error);
             }
         }
 
-        public async ValueTask CompleteAsync(CancellationToken cancellationToken)
+        protected override async ValueTask FinishAsync(CancellationToken token)
         {
-            ObjectDisposedException.ThrowIf(_isClosed, this);
-            _isClosed = true;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_process == null)
-            {
-                throw new InvalidOperationException("Cannot encode an empty video.");
-            }
-
-            await using var registration = cancellationToken.Register(Stop).ConfigureAwait(false);
-            _process.StandardInput.Close();
-            await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var process = _process ?? throw new InvalidOperationException("Missing FFmpeg process.");
+            await using var registration = token.Register(Stop).ConfigureAwait(false);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(token).ConfigureAwait(false);
             var message = await ReadErrorAsync().ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_process.ExitCode != 0 || !File.Exists(_temporary) || new FileInfo(_temporary).Length == 0)
+            token.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0)
             {
-                throw new IOException($"FFmpeg failed (exit {_process.ExitCode}). {message}");
+                throw new IOException($"FFmpeg ({settings.Encoder.Name}) failed (exit {process.ExitCode}). {message}");
             }
-
-            File.Move(_temporary, path);
+            CodecOptions.ThrowIfIgnored(message);
+            if (_filteredCount != null && await _filteredCount.ConfigureAwait(false) != FrameCount)
+            {
+                throw new IOException($"The filter must preserve all {FrameCount} output frames.");
+            }
         }
 
-        public async ValueTask DisposeAsync()
+        protected override async ValueTask CloseAsync()
         {
-            _isClosed = true;
-            if (_process == null)
-            {
-                return;
-            }
-
+            if (_process == null) return;
             try
             {
                 Stop();
                 await _process.WaitForExitAsync().ConfigureAwait(false);
                 await ReadErrorAsync().ConfigureAwait(false);
+                if (_filteredCount != null) await _filteredCount.ConfigureAwait(false);
             }
             finally
             {
                 _process.Dispose();
                 _process = null;
-                _opaque = null;
-                File.Delete(_temporary);
             }
         }
 
         private Process Start()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var matte = $"0x{background.R:X2}{background.G:X2}{background.B:X2}";
             var info = new ProcessStartInfo(executable)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
                 RedirectStandardError = true,
+                RedirectStandardOutput = filter != null,
                 ArgumentList =
                 {
-                    "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
+                    "-hide_banner", "-loglevel", "warning", "-nostdin", "-n",
                     "-f", "rawvideo", "-pixel_format", "rgba",
-                    "-video_size", FormattableString.Invariant($"{_size.Width}x{_size.Height}"),
-                    "-framerate", _fps.ToString(CultureInfo.InvariantCulture), "-i", "pipe:0",
-                    "-vf", $"pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:{matte},scale=out_color_matrix=bt709",
-                    "-colorspace", "bt709", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                    "-crf", crf.ToString(CultureInfo.InvariantCulture), "-movflags", "+faststart",
-                    "-f", "mp4", _temporary
+                    "-video_size", FormattableString.Invariant($"{CodedSize.Width}x{CodedSize.Height}"),
+                    "-framerate", Fps.ToString(CultureInfo.InvariantCulture), "-i", "pipe:0",
+                    "-c:v", settings.Encoder.Name, "-color_range", settings.FullRange ? "pc" : "tv"
                 }
             };
+            var args = info.ArgumentList;
+            var filters = new List<string>();
+            if (filter != null)
+            {
+                // A custom chain cannot silently change the source size or output clock.
+                args.Add("-progress");
+                args.Add("pipe:1");
+                var w = CodedSize.Width;
+                var h = CodedSize.Height;
+                filters.Add(filter);
+                filters.Add("format=rgba");
+                filters.Add(FormattableString.Invariant($"crop='if(eq(iw,{w})*eq(ih,{h}),iw,0)':ih:0:0"));
+                filters.Add(FormattableString.Invariant($"settb=1/{Fps},setpts=N"));
+            }
+            if (settings.PixelFormat != "rgba")
+            {
+                var matrix = settings.Matrix == "bt470bg" ? "bt601" : "bt709";
+                filters.Add($"scale=out_color_matrix={matrix}:out_range={(settings.FullRange ? "pc" : "tv")}");
+                filters.Add("format=" + settings.PixelFormat);
+            }
+            if (filters.Count > 0)
+            {
+                args.Add("-vf");
+                args.Add(string.Join(',', filters));
+            }
+            args.Add("-colorspace");
+            args.Add(settings.Matrix);
+            args.Add("-pix_fmt");
+            // A '+' disables implicit pixel conversions. Allow format negotiation *inside*
+            // a caller filter chain, but reject a substituted output format before publish.
+            args.Add(filter == null ? "+" + settings.PixelFormat : settings.PixelFormat);
+            CodecOptions.AppendCli(args, settings.Encoder.Options);
+            foreach (var (key, value) in settings.MuxerOptions)
+            {
+                args.Add("-" + key);
+                args.Add(value);
+            }
+            args.Add("-f");
+            args.Add(settings.Container);
+            args.Add(Temporary);
             try
             {
                 return Process.Start(info) ?? throw new IOException($"Cannot start FFmpeg at {executable}.");
             }
             catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3)
             {
-                throw new FileNotFoundException("Install FFmpeg with libx264 or pass its path as the executable argument.", executable, error);
+                throw new FileNotFoundException("Install FFmpeg or pass its path as the executable argument.", executable, error);
             }
+        }
+
+        private static async Task<int> ReadCountAsync(StreamReader reader)
+        {
+            var frames = -1;
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                if (line.StartsWith("frame=", StringComparison.Ordinal) && int.TryParse(line.AsSpan(6), out var count))
+                {
+                    frames = count;
+                }
+            }
+            return frames;
         }
 
         private void Stop()
@@ -188,39 +216,5 @@ public static class FFmpeg
         }
 
         private async Task<string> ReadErrorAsync() => _stderr == null ? "" : (await _stderr.ConfigureAwait(false)).Trim();
-
-        private ReadOnlyMemory<byte> Flatten(ReadOnlyMemory<byte> pixels)
-        {
-            // Never alter the recorder's buffer. Only allocate a scratch frame if alpha occurs.
-            var source = pixels.Span;
-            var first = 0;
-            while (first < source.Length && source[first + 3] == 255)
-            {
-                first += 4;
-            }
-            if (first == source.Length)
-            {
-                return pixels;
-            }
-
-            _opaque ??= new byte[source.Length];
-            source.CopyTo(_opaque);
-            for (var i = first; i < source.Length; i += 4)
-            {
-                var alpha = source[i + 3];
-                if (alpha == 255)
-                {
-                    continue;
-                }
-                _opaque[i] = Blend(source[i], background.R, alpha);
-                _opaque[i + 1] = Blend(source[i + 1], background.G, alpha);
-                _opaque[i + 2] = Blend(source[i + 2], background.B, alpha);
-                _opaque[i + 3] = 255;
-            }
-            return _opaque;
-        }
-
-        private static byte Blend(byte value, byte matte, byte alpha) =>
-            (byte)((value * alpha + matte * (255 - alpha) + 127) / 255);
     }
 }

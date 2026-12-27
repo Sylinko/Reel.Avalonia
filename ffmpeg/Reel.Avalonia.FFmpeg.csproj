@@ -4,7 +4,7 @@
     <VersionSuffix>dev</VersionSuffix>
     <RootNamespace>Reel.Avalonia</RootNamespace>
     <Authors>Sylinko</Authors>
-    <Description>Stream Reel.Avalonia shots to H.264 MP4 with an external FFmpeg executable.</Description>
+    <Description>Stream Reel.Avalonia shots to video with an external FFmpeg executable.</Description>
     <PackageTags>avalonia;recording;ffmpeg;mp4</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -12,6 +12,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Reel.Avalonia.Tests"/>
+    <InternalsVisibleTo Include="Reel.Avalonia.FFmpeg.Native"/>
     <ProjectReference Include="../src/Reel.Avalonia.csproj"/>
     <None Include="README.md" Pack="true" PackagePath="/"/>
     <None Include="../LICENSE" Pack="true" PackagePath="/"/>
