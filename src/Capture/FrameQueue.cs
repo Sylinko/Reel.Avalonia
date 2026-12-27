@@ -48,7 +48,6 @@ internal sealed class FrameQueue : IAsyncDisposable
     private readonly FrameOverflow _overflow;
     private readonly int _capacity;
     private readonly CancellationToken _cancellationToken;
-    private ReadOnlyMemory<byte> _previousSample;
     private long _received;
     private long _written;
     private long _dropped;
@@ -124,7 +123,8 @@ internal sealed class FrameQueue : IAsyncDisposable
 
     // Only the fixed-step producer calls this, outside the framebuffer lock.
     // Slow output may stall wall time, but must never evict a scripted sample.
-    public (bool Changed, long WaitTicks) WriteSample(BufferedFrame sample, bool held)
+    // The returned read-only bytes remain stable until this producer submits again.
+    public (ReadOnlyMemory<byte> Pixels, long WaitTicks) WriteSample(BufferedFrame sample)
     {
         lock (_gate)
         {
@@ -139,15 +139,11 @@ internal sealed class FrameQueue : IAsyncDisposable
             if (!_isClosed)
             {
                 var waited = start == 0 ? 0 : Stopwatch.GetElapsedTime(start).Ticks;
-                // The worker is read-only. Only this producer can reuse a slot;
-                // compare before copying in case we got the same slot back.
-                var changed = !held && !sample.Pixels.Span.SequenceEqual(_previousSample.Span);
                 var slot = _free.Pop();
                 slot.CopySample(++_received, sample);
-                _previousSample = slot.Frame.Pixels;
                 _pending.Enqueue(slot);
                 _ready.Release();
-                return (changed, waited);
+                return (slot.Frame.Pixels, waited);
             }
         }
 
@@ -230,7 +226,6 @@ internal sealed class FrameQueue : IAsyncDisposable
                 _isClosed = true;
                 _pending.Clear();
                 _free.Clear();
-                _previousSample = default;
                 Monitor.PulseAll(_gate);
                 _ready.Dispose();
             }

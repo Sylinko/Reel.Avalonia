@@ -43,8 +43,11 @@ public readonly record struct TakeDiagnostics(
 );
 
 /// <summary>Timing evidence for one completed recording. No pixel buffers are retained.</summary>
-public sealed class Take
+public sealed class Take : IReviewSource
 {
+    /// <summary>Serialized review selection and track layout version.</summary>
+    public int ReviewVersion => ReviewPlan.CurrentVersion;
+
     /// <summary>Output frames per second.</summary>
     public int Fps { get; }
 
@@ -77,6 +80,25 @@ public sealed class Take
     /// <summary>Summary of observed motion, holds and real processing time.</summary>
     public TakeDiagnostics Diagnostics { get; }
 
+    /// <summary>
+    /// Consecutive unchanged samples after the last full-frame change. A single image has a tail of zero.
+    /// </summary>
+    public int TailFrames => FrameCount - 1 - Diagnostics.LastChangedFrame;
+
+    /// <summary>
+    /// Results of the script's motion checks and the selected frames for visual review.
+    /// </summary>
+    public TakeReview Review { get; }
+
+    /// <summary>Optional motion watches in the order they were declared.</summary>
+    public IReadOnlyList<MotionReport> Regions { get; }
+
+    /// <summary>Steps taking at least one nominal frame period, excluding waits for writer capacity.</summary>
+    public IReadOnlyList<TimingInterval> SlowSteps { get; }
+
+    /// <summary>Waits of at least one nominal frame period for a free output slot, not lost samples.</summary>
+    public IReadOnlyList<TimingInterval> WriterWaits { get; }
+
     /// <summary>Input and application cues in script order.</summary>
     public IReadOnlyList<ShotMarker> Markers { get; }
 
@@ -94,7 +116,8 @@ public sealed class Take
         int dropped,
         List<ShotMarker> markers,
         List<FrameCapture> captures,
-        List<FrameSample> frames)
+        List<FrameSample> frames,
+        IReadOnlyList<MotionReport> regions)
     {
         Fps = fps;
         Width = width;
@@ -124,11 +147,26 @@ public sealed class Take
         Markers = markers.AsReadOnly();
         Captures = captures.AsReadOnly();
         Frames = frames.AsReadOnly();
+        Regions = regions;
+        Review = new TakeReview(this);
+        SlowSteps = TimingInterval.Find(frames, fps, static frame => frame.StepTicks);
+        WriterWaits = TimingInterval.Find(frames, fps, static frame => frame.WriterWaitTicks);
     }
 
     internal async Task SaveAsync(string path)
     {
-        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
-        await JsonSerializer.SerializeAsync(stream, this).ConfigureAwait(false);
+        var staging = $"{path}.{Guid.NewGuid():N}.partial";
+        try
+        {
+            await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+            {
+                await JsonSerializer.SerializeAsync(stream, this).ConfigureAwait(false);
+            }
+            File.Move(staging, path);
+        }
+        finally
+        {
+            File.Delete(staging);
+        }
     }
 }

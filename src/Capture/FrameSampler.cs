@@ -11,6 +11,7 @@ internal sealed class FrameSampler
     public PixelSize Size => _latest.Size;
 
     private BufferedFrame _latest;
+    private ReadOnlyMemory<byte> _previousSample;
     private byte[] _pixels = [];
     private List<FrameCapture>? _captures;
     private bool _hasSample;
@@ -73,10 +74,11 @@ internal sealed class FrameSampler
     public void End()
     {
         _captures = null;
+        _previousSample = default;
         _hasSample = false;
     }
 
-    public FrameSample Sample(int index, TimeSpan position, FrameQueue writer)
+    public FrameSample Sample(int index, TimeSpan position, FrameQueue writer, MotionTracker motion)
     {
         if (_captures is not { Count: > 0 })
         {
@@ -91,8 +93,17 @@ internal sealed class FrameSampler
             _isFresh = false;
         }
         _hasSample = true;
+
+        // End the step before image analysis, as for takes without motion watches.
         var stepTicks = Stopwatch.GetElapsedTime(_stepStart).Ticks;
-        var (changed, waitTicks) = writer.WriteSample(_latest, held);
+        // Compare before submitting: the queue may give us the very same slot back.
+        // The writer only reads these bytes. No extra image copy or queue lock is needed.
+        var previous = _previousSample.Span;
+        var current = _latest.Pixels.Span;
+        var changed = !held && !current.SequenceEqual(previous);
+        motion.Observe(index, Size, previous, current, changed);
+        var (submitted, waitTicks) = writer.WriteSample(_latest);
+        _previousSample = submitted;
         _stepStart = Stopwatch.GetTimestamp();
         return new FrameSample(index, position.Ticks, _captures.Count - 1, held, changed, stepTicks, waitTicks);
     }

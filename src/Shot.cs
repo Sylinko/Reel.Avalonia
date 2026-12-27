@@ -1,4 +1,6 @@
-﻿using Avalonia.Threading;
+﻿using Avalonia;
+using Avalonia.Threading;
+using Reel.Avalonia.Capture;
 
 namespace Reel.Avalonia;
 
@@ -48,6 +50,7 @@ public sealed class Shot
     private readonly Action<TimeSpan> _advance;
     private readonly Action<int, TimeSpan> _sample;
     private readonly List<ShotMarker> _markers;
+    private readonly MotionTracker _motion;
     private bool _isActive;
     private bool _isStepping;
 
@@ -56,6 +59,7 @@ public sealed class Shot
         Action<TimeSpan> advance,
         Action<int, TimeSpan> sample,
         List<ShotMarker> markers,
+        MotionTracker motion,
         TimeProvider timeProvider,
         CancellationToken token)
     {
@@ -63,6 +67,7 @@ public sealed class Shot
         _advance = advance;
         _sample = sample;
         _markers = markers;
+        _motion = motion;
         TimeProvider = timeProvider;
         CancellationToken = token;
     }
@@ -153,6 +158,37 @@ public sealed class Shot
         _markers.Add(new ShotMarker(name, Frame, Position.Ticks));
     }
 
+    /// <summary>
+    /// Track changes in a physical pixel rectangle from this cue until StopWatching or the cut.
+    /// The name must be unique within the take. Leave maxStillFrames null to observe only;
+    /// otherwise report runs of more than this many consecutive unchanged samples.
+    /// </summary>
+    public void WatchMotion(string name, PixelRect region, int? maxStillFrames = null)
+    {
+        CheckMotionCue();
+        _motion.Start(name, region, Frame, maxStillFrames);
+    }
+
+    /// <summary>
+    /// Require a visible change followed by at least minTailFrames unchanged samples before
+    /// StopWatching or the cut. An unmet expectation appears in Take.Review, not as a recording error.
+    /// </summary>
+    public void ExpectMotion(string name, PixelRect region, int minTailFrames = 0)
+    {
+        CheckMotionCue();
+        ArgumentOutOfRangeException.ThrowIfNegative(minTailFrames);
+        _motion.Start(name, region, Frame, maxStillFrames: null, minTailFrames);
+    }
+
+    /// <summary>
+    /// Stop a motion watch before the next sample. At least one sample must have been watched.
+    /// </summary>
+    public void StopWatching(string name)
+    {
+        CheckMotionCue();
+        _motion.Stop(name, Frame);
+    }
+
     /// <summary>End at an exclusive frame boundary. CutAtFrame(204) makes a 204-frame take.</summary>
     public ShotEnd CutAtFrame(int frame)
     {
@@ -222,6 +258,15 @@ public sealed class Shot
         finally
         {
             _isStepping = false;
+        }
+    }
+
+    private void CheckMotionCue()
+    {
+        CheckActive();
+        if (_isStepping)
+        {
+            throw new InvalidOperationException("Change motion watches between samples, not inside a dispatcher or render callback.");
         }
     }
 

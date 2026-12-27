@@ -1,6 +1,24 @@
 # Internal capture experiments
 
-For the public fixed-step API use the [recording guide](../README.md). These probes test raw framebuffer unlocks and nonblocking overflow policies. They do not sample an output timeline.
+For the public fixed-step API use the [recording guide](../README.md). The first experiment checks its output timeline. The internal probes below it test raw framebuffer unlocks and nonblocking overflow policies.
+
+## Distinguish a local pause from a slow recording
+
+[MotionControlTests](Diagnostics/MotionControlTests.cs) records two 32 × 32 tiles at 60 fps. Each tile's green channel encodes the step number. The writer reads both values from every output frame, independently of the motion report. Each shot has 12 active samples followed by five intentionally still samples with no pause budget.
+
+```sh
+dotnet test experiments -c Release --filter FullyQualifiedName~MotionControlTests --logger "console;verbosity=detailed"
+```
+
+On .NET 11 with Avalonia 12.0.0 and 12.2.2 (`-p:TestAvaloniaVersion=12.2.2`), all three shots preserved all 17 samples and reported five trailing still frames. Intervals below are zero-based with exclusive ends.
+
+| Intervention | Observed on both hosts |
+| --- | --- |
+| Stop only the left tile for four samples, then two. Allow two. | Left pause `[3, 7)`: four changes outside, zero held captures. No pause at `[9, 11)`. |
+| Block the UI script for four frame periods at frame 7. | Slow step `[7, 8)`. Neither tile paused. |
+| Delay the writer by four frame periods on each of its first six writes. | Writer waits `[3, 9)`. Neither tile paused. |
+
+The first shot returns `NeedsReview` with one `LongPause` on the left. Both wall-time controls return `Passed`. Wall-time intervals depend on machine load. For example, a cold first step also crossed the threshold in the left-pause shot. The tests compare intervals with raw step and wait durations rather than requiring a particular machine speed.
 
 ## Run the first shot
 

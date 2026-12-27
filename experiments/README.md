@@ -24,6 +24,7 @@ Add `-p:TestAvaloniaVersion=12.2.2` for the second host. The default is 12.0.0. 
 | Can we step the default UI clock without rebinding every control? | [MediaClockTests](Composition/MediaClockTests.cs) | RAF timestamps, ordinary animation and server positions, a live dispatcher timer |
 | Can timers and awaited animations stay aligned? | [SchedulingClockTests](Scheduling/SchedulingClockTests.cs) | Timer deadlines, continuation priorities, eight chained delays and a two-second stall |
 | Does a long gap mean the UI froze? | [TimingControlTests](Diagnostics/TimingControlTests.cs) | JSON with source timestamps, UI probe latency, region changes, queue counts and retained frame numbers |
+| Did only one part of the image stop, or did recording slow down? | [MotionControlTests](Diagnostics/MotionControlTests.cs) | [Split-screen pixel checks, idle tail, blocked script and delayed writer](Capture.md#distinguish-a-local-pause-from-a-slow-recording) |
 
 ## Which clock members can be bound directly?
 

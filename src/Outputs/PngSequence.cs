@@ -1,5 +1,6 @@
 ﻿using System.Buffers.Binary;
 using System.IO.Compression;
+using Avalonia.Media.Imaging;
 
 // Outputs is a source grouping; callers use the same namespace for shots and destinations.
 // ReSharper disable once CheckNamespace
@@ -24,6 +25,32 @@ public static class PngSequence
         return Path.Exists(destination)
             ? throw new IOException($"Use a new directory for the PNG sequence: {destination}")
             : new Output(destination);
+    }
+
+    /// <summary>
+    /// Draw the selected frames from a completed Reel sequence into take.review.png inside
+    /// its directory. Requires an initialized Avalonia renderer. Returns the new file's full path.
+    /// </summary>
+    public static string SaveContactSheet(Take take, string directory) =>
+        SaveContactSheet(ReviewPlan.FromTake(take), directory);
+
+    /// <summary>
+    /// Draw a review from a completed sequence without its original recorder. The destination
+    /// defaults to take.review.png in the sequence directory. Requires an Avalonia renderer.
+    /// </summary>
+    public static string SaveContactSheet(ReviewPlan plan, string directory, string? outputPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        var folder = Path.GetFullPath(directory);
+        var path = outputPath == null ? Path.Combine(folder, "take.review.png") : Path.GetFullPath(outputPath);
+        using var sheet = new ContactSheet(plan, path);
+        foreach (var frame in plan.Review.KeyFrames)
+        {
+            using var image = new Bitmap(Path.Combine(folder, $"frame-{frame.Index:D6}.png"));
+            sheet.Draw(image);
+        }
+        return sheet.Save();
     }
 
     private sealed class Output(string destination) : IFrameOutput

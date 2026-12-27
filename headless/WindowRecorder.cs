@@ -124,6 +124,7 @@ public sealed class WindowRecorder : IDisposable
         var markers = new List<ShotMarker>();
         var captures = new List<FrameCapture>();
         var frames = new List<FrameSample>();
+        var motion = new MotionTracker();
         using var worker = CancellationTokenSource.CreateLinkedTokenSource(token);
         var writer = new FrameQueue(3, WriteAsync, cancellationToken: worker.Token);
         long origin;
@@ -143,7 +144,7 @@ public sealed class WindowRecorder : IDisposable
                 // Pending application delays end at the cut. The independent writer
                 // token remains valid while it drains the last frames and publishes.
                 using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-                var shot = new Shot(fps, Advance, Sample, markers, dispatcher.ApplicationTime, lifetime.Token);
+                var shot = new Shot(fps, Advance, Sample, markers, motion, dispatcher.ApplicationTime, lifetime.Token);
                 try
                 {
                     shot.Play(play);
@@ -170,7 +171,7 @@ public sealed class WindowRecorder : IDisposable
             {
                 Pulse(token);
                 _source.ThrowIfFailed();
-                frames.Add(_sampler.Sample(index, position, writer));
+                frames.Add(_sampler.Sample(index, position, writer, motion));
             }
         }
         catch
@@ -195,7 +196,8 @@ public sealed class WindowRecorder : IDisposable
             throw new IOException($"Expected {frames.Count} samples but wrote {counts.Written}.");
         }
 
-        return new Take(fps, width, height, origin, checked((int)counts.Dropped), markers, captures, frames);
+        var regions = motion.Complete(frames);
+        return new Take(fps, width, height, origin, checked((int)counts.Dropped), markers, captures, frames, regions);
 
         ValueTask WriteAsync(BufferedFrame frame, CancellationToken writerToken) =>
             output.WriteAsync(new VideoFrame(checked((int)frame.Number - 1), fps, frame.Size, frame.Pixels), writerToken);
