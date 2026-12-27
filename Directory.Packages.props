@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageVersion Include="Avalonia" Version="$(AvaloniaVersion)"/>
+    <PackageVersion Include="Avalonia.Desktop" Version="$(TestAvaloniaVersion)"/>
     <PackageVersion Include="Avalonia.Headless" Version="$(AvaloniaVersion)"/>
     <PackageVersion Include="Avalonia.Headless.NUnit" Version="$(TestAvaloniaVersion)"/>
     <PackageVersion Include="Avalonia.Skia" Version="$(TestAvaloniaVersion)"/>

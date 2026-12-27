@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="Reel.Avalonia.FFmpeg"/>
     <InternalsVisibleTo Include="Reel.Avalonia.Tests"/>
     <InternalsVisibleTo Include="Reel.Avalonia.Experiments"/>
+    <InternalsVisibleTo Include="Reel.Avalonia.Samples.Desktop"/>
   </ItemGroup>
 
   <ItemGroup>

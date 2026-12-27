@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks/>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Reel.Avalonia.csproj"/>
+    <ProjectReference Include="../../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
+    <PackageReference Include="Avalonia" VersionOverride="$(TestAvaloniaVersion)"/>
+    <PackageReference Include="Avalonia.Desktop"/>
+    <PackageReference Include="Avalonia.Themes.Simple"/>
+  </ItemGroup>
+</Project>

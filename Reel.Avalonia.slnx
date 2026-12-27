@@ -11,6 +11,7 @@
   </Folder>
   <Folder Name="/Experiments/">
     <Project Path="experiments/Reel.Avalonia.Experiments.csproj"/>
+    <Project Path="samples/Desktop/Reel.Avalonia.Samples.Desktop.csproj"/>
   </Folder>
   <Project Path="src/Reel.Avalonia.csproj"/>
   <Project Path="headless/Reel.Avalonia.Headless.csproj"/>

@@ -11,6 +11,9 @@
   <ItemGroup>
     <ProjectReference Include="../src/Reel.Avalonia.csproj"/>
     <ProjectReference Include="../headless/Reel.Avalonia.Headless.csproj"/>
+    <ProjectReference Include="../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
+    <Compile Include="../samples/Desktop/StoreWindow.cs" Link="Desktop/StoreWindow.cs"/>
+    <Compile Include="../samples/Desktop/Input/*.cs" Link="Desktop/Input/%(Filename)%(Extension)"/>
     <Compile Include="../tests/Reel.Avalonia.Tests/TestApplication.cs" Link="TestApplication.cs"/>
     <PackageReference Include="Avalonia.Headless" VersionOverride="$(TestAvaloniaVersion)"/>
     <PackageReference Include="Avalonia.Headless.NUnit"/>
