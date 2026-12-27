@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest a change to how you script a shot, capture frames or use a recording.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use a fictional example. Keep private recordings and input tracks out of public issues.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe one shot or workflow and where you get stuck today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should Reel do?
+      description: What would you see in the output or be able to check in code? A short example is welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds and constraints
+      description: What have you tried? Mention any host, output format or existing API you need to keep.

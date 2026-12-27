@@ -64,7 +64,7 @@ Pass this output to `RecordAsync`. ProRes 4444 takes 10-bit YUVA input here; Ree
 
 ## Configure AutoGen directly
 
-Only callers using raw hooks need a compile-time reference to `FFmpeg.AutoGen` 7.1.1 and unsafe blocks. If also using the CLI, alias it as `using ReelCli = Reel.Avalonia.FFmpeg;`. For example:
+Only callers using raw hooks need a compile-time reference to `FFmpeg.AutoGen` 7.1.1 and unsafe blocks. For example:
 
 ```csharp
 IFrameOutput output;

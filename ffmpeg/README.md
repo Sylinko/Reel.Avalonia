@@ -2,32 +2,35 @@
 
 Use `FFmpeg.Mp4("artifacts/chat.mp4")` as the output of a Reel.Avalonia recording. For a Headless shot, reference both `Reel.Avalonia.Headless` and `Reel.Avalonia.FFmpeg`. They share the `Reel.Avalonia` namespace. The encoder depends on the core, not on a particular capture backend.
 
-Install an **FFmpeg executable** on PATH, or pass its full path as `executable:`. The default encoder requires libx264. No native binaries are included. The recorder streams the frames to one process; there is no raw video file or image sequence. If your project also references FFmpeg.AutoGen, import `using ReelCli = Reel.Avalonia.FFmpeg;` and call `ReelCli.Mp4` to avoid the global `FFmpeg` namespace.
+Install an **FFmpeg executable** on PATH, or pass its full path as `executable:`. The default encoder requires libx264. No native binaries are included. The recorder streams the frames to one process; there is no raw video file or image sequence.
 
 ```csharp
-using ReelCli = Reel.Avalonia.FFmpeg;
+using Avalonia.Media;
+using Reel.Avalonia;
 
 var take = await recorder.RecordAsync(
-    output: ReelCli.Mp4("artifacts/chat.mp4", crf: 16, background: Colors.White),
+    output: FFmpeg.Mp4("artifacts/chat.mp4", crf: 16, background: Colors.White),
     fps: 60,
     play: shot => shot.CutAfterFrames(120));
 
-var sheet = await ReelCli.SaveContactSheetAsync(take, "artifacts/chat.mp4");
+var sheet = await FFmpeg.SaveContactSheetAsync(take, "artifacts/chat.mp4");
 ```
 
-The example assumes an attached recorder and an already shown window. Import `Avalonia.Media` for `Colors`.
+The example assumes an attached recorder and an already shown window.
 
 The optional last line writes `chat.review.png` from the completed MP4. Call it while the Avalonia renderer is initialized. If FFmpeg is not on PATH, pass `executable:` to both calls. The decoder reads `take.Review.KeyFrames` in a single pass and removes odd-size padding. The sheet shows the encoded image; [motion checks](https://github.com/Sylinko/Reel.Avalonia/blob/main/README.md#check-the-cut) use source pixels before encoding.
+
+If your project also references `FFmpeg.AutoGen` and C# resolves `FFmpeg` as a namespace, use the full type name, e.g. `Reel.Avalonia.FFmpeg.Mp4(path)`.
 
 ## Choose the encoder and decoder separately
 
 ```csharp
 var encoder = FFmpegEncoder.Nvenc(cq: 24).WithOption("preset", "p5");
 var take = await recorder.RecordAsync(
-    ReelCli.Mp4(path, encoder), 60, shot => shot.CutAfterFrames(120));
+    FFmpeg.Mp4(path, encoder), 60, shot => shot.CutAfterFrames(120));
 
 var decoder = new FFmpegDecoder("h264").WithOption("threads", "2");
-var sheet = await ReelCli.SaveContactSheetAsync(take, path, decoder);
+var sheet = await FFmpeg.SaveContactSheetAsync(take, path, decoder);
 ```
 
 Pass a fresh MP4 `path`. The encoder goes on the output side of the pipe; the decoder is an input option for review only. Omit the decoder for automatic selection. Each `WithOption` creates a new profile. You can also name another compatible encoder, e.g. `new FFmpegEncoder("libx265").WithOption("crf", "20")`. Explicit selections are not retried with a different codec.
@@ -40,10 +43,10 @@ NVENC requires a compatible FFmpeg build, NVIDIA driver and GPU. Prefer the defa
 
 ## Keep fine colored UI detail
 
-Use `Video` for frame format, range, geometry and muxer settings. The callback runs once; it does not mutate a shared preset. This example uses the same `ReelCli` alias as above:
+Use `Video` for frame format, range, geometry and muxer settings. The callback runs once; it does not mutate a shared preset.
 
 ```csharp
-var output = ReelCli.Video("artifacts/ui.mkv", video =>
+var output = FFmpeg.Video("artifacts/ui.mkv", video =>
 {
     video.Encoder = FFmpegEncoder.X264(crf: 12);
     video.PixelFormat = "yuv444p";
@@ -60,15 +63,17 @@ Reel infers the muxer for .mp4, .mov, .mkv, .webm and .avi. Set `video.Container
 ## Read pixels without a running application
 
 ```csharp
+using Reel.Avalonia;
+
 var plan = await ReviewPlan.LoadAsync("artifacts/ui.reel.json");
 var selected = plan.Review.KeyFrames.Select(frame => frame.Index).ToArray();
-await ReelCli.ReadFramesAsync("artifacts/ui.mkv", selected, image =>
+await FFmpeg.ReadFramesAsync("artifacts/ui.mkv", selected, image =>
 {
     Console.WriteLine($"Frame {image.Index}: {image.Size}, {image.Pixels.Length} bytes");
 }, plan);
 ```
 
-Pass distinct ascending display indices. Each callback borrows packed, straight-alpha RGBA8; copy it before retaining it. Omit the plan for the full coded dimensions. With an initialized Avalonia renderer, `await ReelCli.SaveContactSheetAsync(plan, path, outputPath: "recheck.png")` builds a sheet from the saved selection.
+Pass distinct ascending display indices. Each callback borrows packed, straight-alpha RGBA8; copy it before retaining it. Omit the plan for the full coded dimensions. With an initialized Avalonia renderer, `await FFmpeg.SaveContactSheetAsync(plan, path, outputPath: "recheck.png")` builds a sheet from the saved selection.
 
 ## Supply your own writer
 

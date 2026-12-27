@@ -2,7 +2,7 @@
 
 [README.md](README.md) contains the build, test and packaging commands. Start with
 [WindowRecorderTests](tests/Reel.Avalonia.Tests/Shots/WindowRecorderTests.cs) for the public API.
-For the real chat shot, use [samples/Everywhere](samples/Everywhere/README.md) rather than the clock probes.
+For a first standalone recording, run [Daylight](samples/Daylight/README.md). For the real chat shot, use [samples/Everywhere](samples/Everywhere/README.md) rather than the clock probes.
 For [shot review](README.md#check-the-cut), read `Review.Status` and `Findings` alongside the contact sheet. `NotChecked` means no motion requirement was set.
 
 ## Source of Truth and Change Discipline
@@ -45,4 +45,5 @@ For [shot review](README.md#check-the-cut), read `Review.Status` and `Findings` 
 - Keep tests that protect a real contract, reproduce a bug or serve as executable examples. Name them `Action_WhenCondition_ExpectedResult`. Avoid arbitrary sleeps; wait for the actual condition or drive the relevant clock.
 - Check observable output. For capture changes, verify pixels and frame lifetimes, not only that a bitmap exists. Verify timing, ordering and dropped frames when those contracts are affected.
 - Run the relevant tests and build affected targets. Check package contents and dependencies for packaging changes. When the solution is open in Rider, also inspect changed files with Rider MCP.
+- Keep the brand assets in `img/`; regenerate the Daylight preview from its shot, not from a mockup.
 - Report the scope of verification precisely. A headless test does not establish desktop presentation or encoder behavior.

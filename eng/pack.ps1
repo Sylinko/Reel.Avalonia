@@ -1,6 +1,13 @@
 #Requires -Version 7.2
-[CmdletBinding()]
-param([string] $Tag)
+[CmdletBinding(DefaultParameterSetName = 'Development')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Release')]
+    [string] $Tag,
+
+    [Parameter(ParameterSetName = 'Development')]
+    [ValidateRange(1, 2147483647)]
+    [int] $DevNumber
+)
 
 $ErrorActionPreference = 'Stop'
 $projects = [ordered]@{
@@ -57,7 +64,7 @@ try {
         $n = '(?:0|[1-9][0-9]*)'
         $part = "(?:$n|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
         if ($Tag.Length -gt 65 -or $Tag -cnotmatch "\Av?(?<version>$n\.$n\.$n(?:-$part(?:\.$part)*)?)\z") {
-            throw 'Expected a tag like v0.1.0 or v0.1.0-preview.1'
+            throw 'Expected a three-part release tag such as v0.1.0'
         }
         $version = $Matches.version
         $properties += "-p:PackageReleaseNotes=https://github.com/Sylinko/Reel.Avalonia/releases/tag/$Tag"
@@ -65,6 +72,7 @@ try {
     else {
         $version = dotnet msbuild src/Reel.Avalonia.csproj -nologo -getProperty:Version
         if ($LASTEXITCODE -or !$version) { throw 'Could not determine development version' }
+        if ($PSBoundParameters.ContainsKey('DevNumber')) { $version = "$version.$DevNumber" }
     }
     $properties += "-p:Version=$version"
     $output = Join-Path $PWD "artifacts/packages/$version"

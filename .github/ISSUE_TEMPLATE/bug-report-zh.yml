@@ -1,0 +1,53 @@
+name: 问题反馈（中文）
+description: 反馈 Avalonia 窗口录制、回看或导出时遇到的问题。
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容会公开。请用模拟数据复现，不要上传录屏、预览拼图、完整时间线或输入轨迹。
+        如发现安全漏洞，请[私下报告](https://github.com/Sylinko/Reel.Avalonia/security/policy)。
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 期望看到什么？实际发生了什么？
+      description: 如果是时序问题，请指出最早出现异常的输出帧号（从 0 开始），或注明所用时钟和时间单位。
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现
+      description: 列出几个步骤、贴一小段 C# 代码或说明改了示例的哪几行即可。涉及录制时，请注明帧率和输出格式。
+      placeholder: |
+        1. 在窗口显示前挂接 WindowRecorder，窗口里放一个红底的 Border。
+        2. 以 60 fps 录制 PNG 序列。
+        3. 推进到第 6 帧，改为蓝色，调用 CutAtFrame(18) 结束录制。
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Reel 包名和版本，或提交号
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Avalonia 宿主、.NET 版本与操作系统
+      placeholder: "Avalonia 12.0.0，Headless + Skia，net10.0，Windows 11 x64"
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断信息
+      description: |
+        只需摘录相关字段，例如 `Diagnostics.LastChangedFrame`、`Review.Status` 和 `Review.Findings` 中的异常类型，或贴几行报错信息。
+        涉及视频时，请注明 FFmpeg 版本、CLI 或 Native 后端及编解码器。请先移除本地路径、密钥和私人文本。

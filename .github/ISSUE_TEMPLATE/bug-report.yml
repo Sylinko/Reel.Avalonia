@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a problem with recording, reviewing or exporting an Avalonia window.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use dummy data and keep recordings, contact sheets, full timelines and input tracks private.
+        [Report security vulnerabilities privately](https://github.com/Sylinko/Reel.Avalonia/security/policy).
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What did you expect and what happened instead?
+      description: For a timing issue, give the first affected output frame (starting at 0) or name the clock and units.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest reproduction
+      description: A few steps, a short C# snippet or a change to a sample is enough. Include the frame rate and output type if relevant.
+      placeholder: |
+        1. Put a red Border in a window. Attach WindowRecorder before calling Show().
+        2. Record a PNG sequence at 60 fps.
+        3. Advance to frame 6, switch to blue and call CutAtFrame(18).
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Reel package names and versions, or commit
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Avalonia host, .NET version and OS
+      placeholder: "Avalonia 12.0.0, Headless with Skia, net10.0, Windows 11 x64"
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic details
+      description: |
+        Share just the relevant values, such as `Diagnostics.LastChangedFrame`, `Review.Status` and the finding kind from `Review.Findings`, or a short exception excerpt.
+        For video, include the FFmpeg version, CLI or Native, and codec. Remove paths, secrets and private text.

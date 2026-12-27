@@ -7,7 +7,6 @@
     <File Path="global.json"/>
     <File Path="eng/Package.props"/>
     <File Path="eng/pack.ps1"/>
-    <File Path="docs/releasing.md"/>
     <File Path="LICENSE"/>
     <File Path="README.md"/>
     <File Path="Settings.XamlStyler"/>

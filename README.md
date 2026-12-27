@@ -1,29 +1,52 @@
-# Reel.Avalonia
+<div align="center">
+  <img src="img/icon-large.png" width="96" height="96" alt=""/>
+  <h1>Reel.Avalonia</h1>
+  <p><strong>Record an Avalonia window from C# and see exactly when the UI settles.</strong></p>
+  <p>
+    <a href="https://www.nuget.org/packages/Reel.Avalonia"><img src="https://img.shields.io/nuget/v/Reel.Avalonia?style=flat-square" alt="NuGet"/></a>
+    <a href="#choose-a-package"><img src="https://img.shields.io/badge/Avalonia-12-6654DB?style=flat-square" alt="Avalonia 12"/></a>
+    <a href="global.json"><img src="https://img.shields.io/badge/.NET-8%20%7C%2010%20%7C%2011-512BD4?style=flat-square" alt=".NET 8, 10 and 11"/></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-147D77?style=flat-square" alt="MIT license"/></a>
+  </p>
+  <a href="samples/Daylight/README.md"><img src="img/daylight.gif" width="840" alt="An Avalonia switch slides to night as the sun sets over a lake, then back to daylight."/></a>
+  <p><a href="samples/Daylight/Program.cs">Shot script</a> · <a href="img/daylight-review.png">Contact sheet</a> · <a href="#record-a-first-shot">Quick start</a> · <a href="#check-the-cut">Motion checks</a></p>
+</div>
 
-Record a window from the same C# code that drives it. Write a silent MP4 and a frame-by-frame timeline, or preserve alpha with a PNG sequence or [ProRes 4444](ffmpeg-native/README.md#keep-alpha-for-compositing). No desktop session or screen capture is required.
+The switch above is a real Avalonia `ToggleButton`. The script clicks it twice. Avalonia animates the landscape, and Reel records every step without a desktop session. The second click lands on frame **80**. The switch starts moving on **81** and settles on **114**.
 
-**Recording an Everywhere shot?** Start with the [working chat sample](samples/Everywhere/README.md). Its [script](samples/Everywhere/Program.cs) feeds a local model, records a real streaming reply and checks the result. Set `REEL_SAMPLE_SCALE=2` to render more pixels without changing the layout. The older `experiments/Everywhere` project is for clock research, not production shots.
+Try it from a checkout with the [.NET 11 SDK](global.json). No FFmpeg or test runner needed:
 
-**Want to operate a window yourself?** Try the [guided Desktop experiment](samples/Desktop/README.md). Its separate director panel follows the actions in an offline demo and stays out of the recording. Compare real-time and half-speed animation without changing the rest of the take. To [add a cursor in post](samples/Desktop/README.md#add-a-cursor-in-post), opt into a separate input track and read the small index before opening the event stream.
+```sh
+dotnet run --project samples/Daylight -c Release
+```
+
+Open `take.review.png` in the printed directory. You'll find 128 PNGs and a `take.reel.json` timeline next to it. Try [cutting ten frames earlier](samples/Daylight/README.md): the sun is up, but the switch hasn't held still for the six frames the shot requires. Reel reports `ShortTail` and keeps the recording.
 
 ## Choose a package
 
-| Package | Provides | Direct dependencies |
+Start with **Headless** for a window. Add one video backend for a silent MP4 or [transparent ProRes 4444](ffmpeg-native/README.md#keep-alpha-for-compositing). PNG sequences preserve alpha without an encoder.
+
+| Package | What you get | What you supply |
 | --- | --- | --- |
-| [Reel.Avalonia](src/Reel.Avalonia.csproj) | Shot scripting, sampling, frame buffers, diagnostics, PNG and the output contract | Avalonia |
-| [Reel.Avalonia.Headless](headless/README.md) | `WindowRecorder.Attach`, framebuffer capture and fixed-step clocks | Reel.Avalonia, Avalonia.Headless |
-| [Reel.Avalonia.FFmpeg](ffmpeg/README.md) | `FFmpeg.Mp4`, `FFmpeg.Video`, CLI extraction and codec profiles | Reel.Avalonia |
-| [Reel.Avalonia.FFmpeg.Native](ffmpeg-native/README.md) | `NativeFFmpeg.Mp4`, `NativeFFmpeg.Video`, in-process extraction | Reel.Avalonia.FFmpeg, FFmpeg.AutoGen |
+| [Reel.Avalonia.Headless](headless/README.md) | `WindowRecorder.Attach`, fixed-step clocks and the core package | An Avalonia Headless host with a real renderer |
+| [Reel.Avalonia.FFmpeg](ffmpeg/README.md) | `FFmpeg.Mp4`, `FFmpeg.Video`, frame extraction | FFmpeg on PATH or an executable path |
+| [Reel.Avalonia.FFmpeg.Native](ffmpeg-native/README.md) | In-process encoding and review, including the FFmpeg package | Compatible FFmpeg 7.1 libraries |
+| [Reel.Avalonia](src/README.md) | Shot scripts, PNG output, review plans and `IFrameOutput` | Avalonia only, for integrations without a window recorder |
 
-For **PNG**, reference **Reel.Avalonia.Headless**. For **MP4**, add the CLI or Native package. Both work independently of the capture backend. All use `using Reel.Avalonia;`.
-
-Upgrading a shot from the single-recorder preview? Add the Headless reference and rebuild. `WindowRecorder` moved to the Headless assembly, but its name and call site are unchanged.
+All four packages use the `Reel.Avalonia` namespace. The Headless package provides `WindowRecorder.Attach`.
 
 ## Add to a test project
 
-1. Use an existing Avalonia 12 Headless host on .NET 8, 10 or 11. Use a real software renderer, e.g. `.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })`. Keep UI-thread rendering enabled. See [TestApplication.cs](tests/Reel.Avalonia.Tests/TestApplication.cs). NUnit is optional.
-2. Use matching package versions, or reference the [Headless project](headless/Reel.Avalonia.Headless.csproj) and, for MP4, the [FFmpeg project](ffmpeg/Reel.Avalonia.FFmpeg.csproj) from a local checkout.
-3. The example below uses the CLI: put FFmpeg with libx264 on PATH or pass `executable:`. For an in-process writer, [reference Native and supply a runtime](ffmpeg-native/README.md) instead. Use `NativeFFmpeg.Mp4(path, FFmpegEncoder.Nvenc())` for NVIDIA H.264 with BT.709 conversion. Either backend can [choose the encoder and decoder separately](ffmpeg/README.md#choose-the-encoder-and-decoder-separately).
+Use matching versions of Headless and your chosen backend. For the MP4 example below, run these in your Avalonia 12 Headless test project against a feed containing the packages:
+
+```sh
+dotnet add package Reel.Avalonia.Headless --version 0.1.0
+dotnet add package Reel.Avalonia.FFmpeg --version 0.1.0
+```
+
+For a local checkout, [build a local feed](eng/pack.ps1) or reference the [Headless](headless/Reel.Avalonia.Headless.csproj) and [FFmpeg](ffmpeg/Reel.Avalonia.FFmpeg.csproj) projects directly. Configure the host with `.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })` and keep UI-thread rendering enabled. See [TestApplication.cs](tests/Reel.Avalonia.Tests/TestApplication.cs). NUnit is optional.
+
+The example needs FFmpeg with libx264 on PATH. You can pass `executable:`, [select a different encoder](ffmpeg/README.md#choose-the-encoder-and-decoder-separately) or [encode in process](ffmpeg-native/README.md#record-on-the-gpu-review-on-the-cpu).
 
 ## Record a first shot
 
@@ -35,7 +58,6 @@ using Avalonia.Headless.NUnit;
 using Avalonia.Media;
 using NUnit.Framework;
 using Reel.Avalonia;
-using ReelCli = Reel.Avalonia.FFmpeg;
 
 public sealed class DemoShots
 {
@@ -49,7 +71,7 @@ public sealed class DemoShots
         {
             window.Show();
             var take = await recorder.RecordAsync(
-                output: ReelCli.Mp4("artifacts/switch.mp4"),
+                output: FFmpeg.Mp4("artifacts/switch.mp4"),
                 fps: 60,
                 play: shot =>
                 {
@@ -72,13 +94,18 @@ public sealed class DemoShots
 
 This writes `switch.mp4` and `switch.reel.json` in `artifacts/`. The cue is at 0.5 s, the cut at 1.5 s. Replace the tile with your own window and interactions. For transparent corners or acrylic in post, use `output: PngSequence.ToDirectory("artifacts/frames")` instead. It creates a new directory with `frame-000000.png` onwards and `take.reel.json`. MP4 flattens alpha over black or the opaque `background:` you supply.
 
-For a runnable test without FFmpeg or an Everywhere checkout, run this in the Reel repository:
+To exercise the underlying recorder without FFmpeg, run this from the repository root:
 
 ```sh
 dotnet test tests/Reel.Avalonia.Tests -f net11.0 --filter FullyQualifiedName~WindowRecorderTests
 ```
 
 ## Script a real interaction
+
+- **Streaming text:** the [Everywhere chat shot](samples/Everywhere/README.md) uses the application's own window and an offline model. Set `REEL_SAMPLE_SCALE=2` for a denser render. Use the [shot script](samples/Everywhere/Program.cs) rather than the older clock probes.
+- **Human input:** the [Desktop experiment](samples/Desktop/README.md) guides the operator from a separate panel. Compare real-time and half-speed animation, or [record input for a cursor overlay](samples/Desktop/README.md#add-a-cursor-in-post). Desktop is a sample, not a packaged backend.
+
+### Timing a shot
 
 - Prepare the host, local data, services and model outside `RecordAsync`. This time is not in the video. The host owns the window and any application tasks.
 - Inside `play`, use ordinary synchronous C#. `AdvanceToFrame(30)` records frames 0–29 and cues frame 30. `AdvanceFrames(n)` is relative. `AdvanceTo` and `AdvanceBy` round a `TimeSpan` to the nearest output frame, ties up. Prefer absolute cues to avoid accumulating rounding errors. You cannot rewind.
@@ -104,7 +131,7 @@ The recorder steps Avalonia's dispatcher, media and composition clocks together,
 
 ### Check the cut
 
-The [Everywhere shot](samples/Everywhere/Program.cs) checks two separate transitions. When the model finishes, the final line is still fading in and the stop button is changing back to Send. Both must move and then settle for at least six frames (100 ms at 60 fps).
+In one [Everywhere chat recording](samples/Everywhere/README.md), the task completed on frame **141**. The final line kept fading in until **152**, and the Send button changed through **158**. The first safe exclusive cut for six still frames was **165**: frames 159–164 were all needed. Set that expectation on each region instead of assuming the task's completion time is the cut.
 
 | Intent | Script at the cue | What can fail |
 | --- | --- | --- |
@@ -123,21 +150,25 @@ A change means at least one RGBA byte differs from the preceding output sample b
 
 ### See the selected frames
 
+[![The Daylight review: click markers, switch motion and the last change in each transition.](img/daylight-review.png)](img/daylight-review.png)
+
 `take.Review.KeyFrames` gives up to nine distinct output indices in playback order. Reel reserves the final image, prioritizes findings and their neighbors, then uses cues, last changes and motion in the remaining gaps. After `RecordAsync`, use the matching completed file or directory while Avalonia's renderer is initialized:
 
-- Video: `var sheet = await ReelCli.SaveContactSheetAsync(take, videoPath);` writes a sibling `*.review.png`. Use `NativeFFmpeg.SaveContactSheetAsync(take, videoPath)` for in-process decoding. Both read the delivered video, so compression may slightly change the appearance.
+- Video: `var sheet = await FFmpeg.SaveContactSheetAsync(take, videoPath);` writes a sibling `*.review.png`. Use `NativeFFmpeg.SaveContactSheetAsync(take, videoPath)` for in-process decoding. Both read the delivered video, so compression may slightly change the appearance.
 - PNG: `var sheet = PngSequence.SaveContactSheet(take, directory);` writes `take.review.png` inside the sequence. No FFmpeg needed.
 
 Both return the full path and refuse to overwrite a sheet. Frame numbers refer to `Frames[].Index`. Above the images, the thicker track is the watch span and colored ticks mark changes. The sheet summarizes up to four regions with findings first. Use the JSON for the full list.
 
 ### Review after the recording process exits
 
-Read the recorded selection and extract the pixels without rebuilding the original app. This example uses the CLI alias from the first shot; `NativeFFmpeg.ReadFramesAsync` works with the same arguments.
+Read the recorded selection and extract the pixels without rebuilding the original app. For in-process decoding, use `NativeFFmpeg.ReadFramesAsync` with the same arguments.
 
 ```csharp
+using Reel.Avalonia;
+
 var plan = await ReviewPlan.LoadAsync("artifacts/switch.reel.json");
 var indices = plan.Review.KeyFrames.Select(image => image.Index).ToArray();
-await ReelCli.ReadFramesAsync("artifacts/switch.mp4", indices, image =>
+await FFmpeg.ReadFramesAsync("artifacts/switch.mp4", indices, image =>
 {
     Console.WriteLine($"Frame {image.Index} at {image.Size}");
 }, plan);
@@ -153,7 +184,7 @@ For another sheet with a running Avalonia renderer, pass the plan instead of the
 
 ## Recording boundaries
 
-The **Headless** backend uses [typed Avalonia internals](headless/Internals/AvaloniaInternals.cs) for capture and clock control. Its access generator is a private build dependency. Only the optional dispatcher clock is discovered by reflection at the start of a take. Unsupported hosts fail rather than silently switching clocks. The [Desktop experiment](samples/Desktop/README.md) uses visual snapshots, not the Headless recorder. No desktop backend ships in the packages. The core does not depend on Headless, Skia, a test framework or an encoder.
+The **Headless** backend uses [typed Avalonia internals](headless/Internals/AvaloniaInternals.cs) for capture and clock control. Its access generator is a private build dependency. Only the optional dispatcher clock is discovered by reflection at the start of a take. Unsupported hosts fail rather than silently switching clocks. The Desktop experiment uses visual snapshots rather than Headless capture. The core does not depend on Headless, Skia, a test framework or an encoder.
 
 The writer has three reusable slots plus the latest source image. A slow encoder waits **between** steps, outside the framebuffer lock. A successful fixed-step take loses no selected frames; `DroppedFrames` does not count unsampled source unlocks. Memory for pixel storage is bounded; timing metadata grows with the recording. MP4 streams to one CLI process or an in-process codec without staging raw frames on disk. Custom [IFrameOutput](src/Outputs/IFrameOutput.cs) writers receive packed, straight-alpha RGBA8 on a worker. Copy before returning if you need to retain pixels. Never dispatch back to the UI thread from a writer.
 
@@ -163,24 +194,13 @@ For renderer experiments, see the [capture notes](experiments/Capture.md) and [c
 
 ## Build and verify
 
-The library targets Avalonia 12.0.0 on .NET 8, 10 and 11. Install all three runtimes to run the full test suite.
+Use the SDK in [global.json](global.json) and install the .NET 8, 10 and 11 runtimes to exercise all targets. The CLI integration tests need `ffmpeg` and `ffprobe`. The Windows x64 test host supplies a native runtime separately.
 
 ```sh
-dotnet restore Reel.Avalonia.slnx
-dotnet build Reel.Avalonia.slnx -c Release --no-restore
+dotnet build Reel.Avalonia.slnx -c Release
 dotnet test Reel.Avalonia.slnx -c Release --no-build
-dotnet pack src/Reel.Avalonia.csproj -c Release --no-build -o artifacts/packages
-dotnet pack headless/Reel.Avalonia.Headless.csproj -c Release --no-build -o artifacts/packages
-dotnet pack ffmpeg/Reel.Avalonia.FFmpeg.csproj -c Release --no-build -o artifacts/packages
-dotnet pack ffmpeg-native/Reel.Avalonia.FFmpeg.Native.csproj -c Release --no-build -o artifacts/packages
 ```
 
-CI checks two Avalonia hosts: 12.0.0 and the latest stable version from NuGet. Reproduce the second run with a specific host version, for example:
+The [release workflow](.github/workflows/nuget-publish.yml) runs only when a GitHub Release is published. It tests the **12.0.0** baseline and the four packed libraries in the latest stable Avalonia host before publishing to NuGet. To try a particular host from source, run `dotnet test tests/Reel.Avalonia.Tests -c Release -p:TestAvaloniaVersion=12.2.2`. The host selects the renderer and test framework. See [dependency versions](Directory.Packages.props).
 
-```sh
-dotnet test tests/Reel.Avalonia.Tests -c Release -p:TestAvaloniaVersion=12.2.2
-```
-
-`TestAvaloniaVersion` changes the host only. The core and Headless libraries still compile against Avalonia and Avalonia.Headless 12.0.0 respectively. The host chooses the renderer and test framework. Package versions live in [Directory.Packages.props](Directory.Packages.props).
-
-[Contributing guidelines](AGENTS.md) · [MIT license](LICENSE)
+[Contributing](.github/CONTRIBUTING.md) · [Agent guide](AGENTS.md) · [Report a vulnerability](.github/SECURITY.md) · [MIT license](LICENSE)
