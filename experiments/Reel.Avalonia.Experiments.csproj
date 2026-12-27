@@ -4,8 +4,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
-    <!-- The standalone chat shot runs against Everywhere's own application binaries. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Everywhere/**</DefaultItemExcludes>
+    <!-- Standalone probes with their own runtime dependencies. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Everywhere/**;Encoding/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

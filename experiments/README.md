@@ -2,6 +2,8 @@
 
 For a public API recording, use [samples/Everywhere](../samples/Everywhere/README.md). For timing research, start with [the Everywhere chat replay](Everywhere/README.md) to see the clocks working together in a real window. That optional shot uses the application's own build. Its [clock diagnostic](Everywhere/ClockDiagnostics.md) traces elapsed-time operands and tests which groups change pixels. The fixtures below run independently of Everywhere.
 
+For the Windows MP4 comparison, see [CLI vs Sdcb vs AutoGen](Encoding/README.md). The standalone encoder experiment keeps the native runtime out of this test project.
+
 ## Phase 1: who owns animation time?
 
 **Drive both clocks for a fixed-step shot.** In Avalonia Headless, pulsing a control's animation clock moves its layout but leaves the compositor running in real time. Conversely, a render timer tick asks Avalonia to do work; it does not mean that 1/60 s has passed.

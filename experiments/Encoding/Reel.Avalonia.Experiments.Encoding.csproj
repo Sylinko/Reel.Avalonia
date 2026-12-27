@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks/>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../ffmpeg/Reel.Avalonia.FFmpeg.csproj"/>
+    <PackageReference Include="FFmpeg.AutoGen"/>
+    <PackageReference Include="Sdcb.FFmpeg"/>
+    <PackageReference Include="Sdcb.FFmpeg.runtime.windows-x64"/>
+  </ItemGroup>
+</Project>
