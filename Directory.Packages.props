@@ -14,6 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageVersion Include="FFmpeg.AutoGen" Version="7.1.1"/>
+    <PackageVersion Include="Sdcb.FFmpeg.runtime.windows-x64" Version="7.1.0"/>
     <PackageVersion Include="IgnoresAccessChecksToGenerator" Version="2.0.0"/>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0"/>
     <PackageVersion Include="NUnit" Version="5.0.0"/>
