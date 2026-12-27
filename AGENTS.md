@@ -3,6 +3,7 @@
 [README.md](README.md) contains the build, test and packaging commands. Start with
 [WindowRecorderTests](tests/Reel.Avalonia.Tests/Shots/WindowRecorderTests.cs) for the public API.
 For the real chat shot, use [samples/Everywhere](samples/Everywhere/README.md) rather than the clock probes.
+For [shot review](README.md#check-the-cut), read `Review.Status` and `Findings` alongside the contact sheet. `NotChecked` means no motion requirement was set.
 
 ## Source of Truth and Change Discipline
 
@@ -16,6 +17,7 @@ For the real chat shot, use [samples/Everywhere](samples/Everywhere/README.md) r
 - Compile the library against Avalonia `12.0.0`. Check only two hosts: `12.0.0` (default) and the latest stable release (`TestAvaloniaVersion`). Newer demos and compatibility runs must not raise the library dependency floor.
 - Keep `src` independent of Headless and FFmpeg. `headless` owns window attachment, capture and clock control; `ffmpeg` implements an optional output. Both reference the core, never each other.
 - Write shots as ordinary C# using the host application's own controls, data and interaction code. NUnit is a convenient host for examples, not a requirement for callers.
+- When a caller needs to change one stage, preserve the other stages. Keep file publication reusable independently of a codec, and saved review plans usable without the original recorder. See [video output](ffmpeg/README.md) and [clock selection](headless/README.md#choose-which-clock-a-delay-uses).
 - Keep the public recording API independent of a particular renderer, windowing environment and encoder. Keep backend-specific hooks near the code that needs them. Prefer public Avalonia APIs; isolate and test any necessary access to internals.
 - Keep Avalonia internal access in `headless/Internals`. Use the private build generator for internal APIs and `UnsafeAccessor` for stable private fields. Check changes against the [clock and pixel comparison](experiments/Scheduling/AccessorCompatibilityTests.cs) on both hosts.
 - Distinguish a render request, a captured frame and a presented frame. State which event a timestamp measures, the clock and its units. Do not infer source timing from output frame numbers.

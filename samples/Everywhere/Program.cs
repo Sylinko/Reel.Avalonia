@@ -1,4 +1,5 @@
-﻿using Avalonia.Headless;
+﻿using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Media;
 using Reel.Avalonia;
 using Reel.Avalonia.Samples.Everywhere;
@@ -29,6 +30,13 @@ var script = new (int Frame, string Text)[]
     (140, "记得先把它剪掉。")
 };
 
+// Leave at least one sample for the last fragment before checking the layout.
+var firstCut = script[^1].Frame + 2;
+if (!int.TryParse(Environment.GetEnvironmentVariable("REEL_SAMPLE_CUT") ?? "204", out var cut) || cut < firstCut)
+{
+    throw new ArgumentException($"Use REEL_SAMPLE_CUT={firstCut} or later.");
+}
+
 await ChatFixture.RunAsync(async chat =>
 {
     using var recorder = WindowRecorder.Attach(chat.Window);
@@ -58,18 +66,38 @@ await ChatFixture.RunAsync(async chat =>
 
             chat.Model.Complete();
             shot.Mark("reply.eof");
-            shot.RunUntil(chat.Generation, maxFrames: 50);
+
+            // Require each transition to appear and settle for 100 ms before the cut.
+            shot.ExpectMotion("reply.lastLine", PixelRect.FromRect(new Rect(12, 188, 304, 40), scale), minTailFrames: 6);
+            shot.ExpectMotion("composer.button", PixelRect.FromRect(new Rect(550, 308, 40, 40), scale), minTailFrames: 6);
+            shot.RunUntil(chat.Generation, maxFrames: Math.Min(50, cut - 1 - shot.Frame));
             shot.Mark("reply.completed");
 
             // The button transition and text reveal can outlive the task.
-            shot.AdvanceToFrame(203);
+            shot.AdvanceToFrame(cut - 1);
             chat.VerifyReply(string.Concat(script.Select(item => item.Text)), script.Length);
-            return shot.CutAtFrame(204);
+            return shot.CutAtFrame(cut);
         });
 
-    if (take.Width != 600 * scale || take.Height != 360 * scale || take.FrameCount != 204 || take.DroppedFrames != 0)
+    if (take.Width != 600 * scale || take.Height != 360 * scale || take.FrameCount != cut || take.DroppedFrames != 0)
     {
         throw new InvalidOperationException($"Unexpected take: {take.Width}x{take.Height}, {take.FrameCount} frames, {take.DroppedFrames} dropped.");
     }
     Console.WriteLine($"{take.Width}x{take.Height}, {take.FrameCount} frames ({take.HeldFrames} held): {output}");
+    var sheet = await FFmpeg.SaveContactSheetAsync(take, output);
+    Console.WriteLine($"Review: {take.Review.Status} | {sheet}");
+    foreach (var finding in take.Review.Findings)
+    {
+        Console.WriteLine($"{finding.Region} [{finding.StartFrame}, {finding.EndFrame}): {finding.Kind} " +
+            $"(observed {finding.ObservedFrames}, limit {finding.LimitFrames} frames).");
+    }
+
+    var completed = take.Markers.Single(marker => marker.Name == "reply.completed").Frame;
+    Console.WriteLine($"reply.completed: {completed}; last whole-window change: {take.Diagnostics.LastChangedFrame}.");
+    foreach (var region in take.Regions)
+    {
+        var last = region.LastChangedFrame?.ToString() ?? "none";
+        Console.WriteLine($"{region.Name}: last change {last}, {region.TailFrames} unchanged frames before the cut.");
+    }
+    Console.WriteLine($"Wall-time intervals: slow steps = {take.SlowSteps.Count}, writer waits = {take.WriterWaits.Count}.");
 });
