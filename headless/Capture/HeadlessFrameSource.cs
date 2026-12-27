@@ -27,6 +27,7 @@ internal sealed class HeadlessFrameSource : IDisposable
 #endif
     private FrameConsumer? _consumer;
     private ExceptionDispatchInfo? _failure;
+    private bool _hasReportedFailure;
 
     public HeadlessFrameSource(Window window, FrameConsumer consumer)
     {
@@ -41,9 +42,15 @@ internal sealed class HeadlessFrameSource : IDisposable
     {
         lock (_gate)
         {
-            var failure = _failure;
-            _failure = null;
-            failure?.Throw();
+            if (_failure == null) return;
+            if (_hasReportedFailure)
+            {
+                throw new InvalidOperationException(
+                    "Framebuffer capture stopped after a previous error. Attach a new recorder to a new window.",
+                    _failure.SourceException);
+            }
+            _hasReportedFailure = true;
+            _failure.Throw();
         }
     }
 
@@ -57,8 +64,10 @@ internal sealed class HeadlessFrameSource : IDisposable
         lock (_gate)
         {
             _consumer = null;
+            if (_hasReportedFailure) return;
+            _hasReportedFailure = true;
+            _failure?.Throw();
         }
-        ThrowIfFailed();
     }
 
     private ILockedFramebuffer ObserveLock(ILockedFramebuffer buffer) =>

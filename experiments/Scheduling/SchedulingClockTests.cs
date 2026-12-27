@@ -26,7 +26,7 @@ public sealed class SchedulingClockTests
         using var cancel = new CancellationTokenSource();
         shot.Pulse();
         var before = shot.Latest;
-        var delay = Task.Delay(TimeSpan.FromMilliseconds(300), clock, cancel.Token);
+        var delay = Task.Delay(TimeSpan.FromMilliseconds(300), clock.ApplicationTime, cancel.Token);
         var update = UpdateAsync(delay, shot.Top);
         try
         {
@@ -92,7 +92,7 @@ public sealed class SchedulingClockTests
                 return true;
             }, TimeSpan.FromMilliseconds(100));
             using var cancel = new CancellationTokenSource();
-            var pending = Task.Delay(TimeSpan.FromMilliseconds(150), clock, cancel.Token);
+            var pending = Task.Delay(TimeSpan.FromMilliseconds(150), clock.ApplicationTime, cancel.Token);
             clock.AdvanceTo(TimeSpan.FromMilliseconds(99));
             Dispatcher.UIThread.RunJobs();
             Assert.That(ticks, Is.Empty);
@@ -168,7 +168,7 @@ public sealed class SchedulingClockTests
             // ReSharper restore AccessToDisposedClosure
             return ticks.Count < 8;
         }, period);
-        var chain = WaitEightTimesAsync(clock, shot.Top, cancel.Token);
+        var chain = WaitEightTimesAsync(clock.ApplicationTime, shot.Top, cancel.Token);
         try
         {
             for (var step = 0; step <= 16; step++)
@@ -213,7 +213,7 @@ public sealed class SchedulingClockTests
             for (var i = 0; i < 8; i++)
             {
                 await Task.Delay(period, time, token);
-                delays.Add(time.GetTimestamp());
+                delays.Add(time.GetElapsedTime(0).Ticks / TimeSpan.TicksPerMillisecond);
                 target.Width = 8 + delays.Count * 6;
             }
         }
@@ -254,7 +254,7 @@ public sealed class SchedulingClockTests
             shot.Bottom.Margin = new Thickness(++tick * 6, 0, 0, 0);
             return tick < 10;
         }, TimeSpan.FromMilliseconds(100));
-        var sequence = PlayAsync(clock, shot.Top, cancel.Token);
+        var sequence = PlayAsync(clock.ApplicationTime, shot.Top, cancel.Token);
         try
         {
             for (step = 0; step <= 60; step++)

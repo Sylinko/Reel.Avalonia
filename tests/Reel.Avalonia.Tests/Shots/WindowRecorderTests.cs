@@ -114,6 +114,173 @@ public sealed class WindowRecorderTests
     }
 
     [AvaloniaTest]
+    public async Task Delay_WhenApplicationUsesTheShotClock_ServicesDeadlinesAndCancelsAtCut()
+    {
+        var tile = new Border { Background = Brushes.Red };
+        var window = CreateWindow(tile);
+        var output = new PixelLog();
+        using var recorder = WindowRecorder.Attach(window);
+        var pending = Task.CompletedTask;
+        var real = Task.CompletedTask;
+        var lifetime = CancellationToken.None;
+        try
+        {
+            window.Show();
+            await recorder.RecordAsync(output, 60, shot =>
+            {
+                lifetime = shot.CancellationToken;
+                var work = RevealAsync(shot);
+                // Wall time passes even with the UI thread stopped on the first cue.
+                var wall = shot.Delay(TimeSpan.FromMilliseconds(5), ShotTime.Wall);
+                Assert.That(SpinWait.SpinUntil(() => wall.IsCompleted, TimeSpan.FromSeconds(2)), Is.True);
+                Assert.That(wall.IsCompletedSuccessfully, Is.True);
+                Assert.That(shot.Frame, Is.Zero);
+                Assert.That(work.IsCompleted, Is.False);
+                shot.RunUntil(work, maxFrames: 3);
+                Assert.That(shot.Frame, Is.EqualTo(3));
+                pending = shot.Delay(TimeSpan.FromSeconds(1));
+                real = shot.Delay(Timeout.InfiniteTimeSpan, ShotTime.Wall);
+                return shot.CutAfterFrames(1);
+            });
+            Assert.That(output.Colors, Is.EqualTo(new[] { Colors.Red, Colors.Red, Colors.Red, Colors.Lime }));
+            Assert.That(pending.IsCanceled && real.IsCanceled && lifetime.IsCancellationRequested, Is.True);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        async Task RevealAsync(Shot shot)
+        {
+            var clock = shot.TimeProvider;
+            var start = clock.GetUtcNow();
+            await shot.Delay(TimeSpan.FromMilliseconds(25));
+            Assert.That(clock.GetUtcNow() - start, Is.EqualTo(TimeSpan.FromMilliseconds(25)));
+            await Task.Delay(TimeSpan.FromMilliseconds(25), clock, shot.CancellationToken);
+            Dispatcher.UIThread.VerifyAccess();
+            Assert.That(clock.GetElapsedTime(0), Is.EqualTo(TimeSpan.FromMilliseconds(50)));
+            tile.Background = Brushes.Lime;
+        }
+    }
+
+    [AvaloniaTest]
+    public async Task TimeProvider_WhenRearmedBetweenFrames_FiresPeriodicTimersWithoutDrift()
+    {
+        var window = CreateWindow(new Border());
+        using var recorder = WindowRecorder.Attach(window);
+        var ticks = new List<TimeSpan>();
+        try
+        {
+            window.Show();
+            await recorder.RecordAsync(new PixelLog(), 60, shot =>
+            {
+                var time = shot.TimeProvider;
+                using var timer = time.CreateTimer(_ => ticks.Add(time.GetElapsedTime(0)),
+                    null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                Assert.That(timer.Change(TimeSpan.FromMilliseconds(2.5), TimeSpan.FromMilliseconds(5)), Is.True);
+                shot.AdvanceFrames(1);
+                Assert.That(ticks, Is.EqualTo(new[] { 2.5, 7.5, 12.5 }.Select(TimeSpan.FromMilliseconds)));
+                Assert.That(timer.Change(TimeSpan.Zero, TimeSpan.Zero), Is.True);
+                var now = shot.Position;
+                shot.AdvanceFrames(2);
+                Assert.That(ticks, Has.Count.EqualTo(4));
+                Assert.That(ticks[^1], Is.EqualTo(now));
+                return shot.CutAfterFrames(0);
+            });
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTest]
+    public async Task RecordAsync_WhenAJobRepostsAfterCancellation_BothPumpsStopBetweenJobs()
+    {
+        var window = CreateWindow(new Border());
+        using var recorder = WindowRecorder.Attach(window);
+        try
+        {
+            window.Show();
+            foreach (var duringPulse in new[] { true, false })
+            {
+                using var cancel = new CancellationTokenSource();
+                var running = true;
+                var jobs = 0;
+                var pending = Task.CompletedTask;
+                await FailureAsync<OperationCanceledException>(() => recorder.RecordAsync(new PixelLog(), 60, shot =>
+                {
+                    pending = shot.Delay(TimeSpan.FromDays(1));
+                    try
+                    {
+                        if (duringPulse)
+                        {
+                            Dispatcher.UIThread.Post(Repeat);
+                            shot.AdvanceFrames(1);
+                        }
+                        else
+                        {
+                            using var timer = DispatcherTimer.RunOnce(Repeat, TimeSpan.FromMilliseconds(5));
+                            shot.AdvanceFrames(1);
+                        }
+                        return shot.CutAfterFrames(1);
+                    }
+                    finally
+                    {
+                        running = false;
+                    }
+                }, cancel.Token));
+                Assert.That(jobs, Is.EqualTo(1));
+                Assert.That(pending.IsCanceled, Is.True);
+
+                void Repeat()
+                {
+                    if (!running) return;
+                    if (++jobs < 4) Dispatcher.UIThread.Post(Repeat);
+                    // The callback only cancels while the script owns the dispatcher and token.
+                    // ReSharper disable once AccessToDisposedClosure
+                    cancel.Cancel();
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTest]
+    public async Task RecordAsync_WhenCaptureFails_RefusesToReuseTheLastGoodFrame()
+    {
+        var window = CreateWindow(new Border { Background = Brushes.Red });
+        using var recorder = WindowRecorder.Attach(window);
+        try
+        {
+            window.Show();
+            var original = await FailureAsync<InvalidOperationException>(() => recorder.RecordAsync(new PixelLog(), 60, shot =>
+            {
+                shot.AdvanceFrames(1);
+                window.Width *= 2;
+                return shot.CutAfterFrames(3);
+            }));
+            Assert.That(original.Message, Does.Contain("changed pixel size"));
+            var retry = new PixelLog();
+            var failure = await FailureAsync<InvalidOperationException>(() => recorder.RecordAsync(retry, 60, shot =>
+            {
+                Assert.Fail("A disconnected source must fail before the script runs.");
+                return shot.CutAfterFrames(2);
+            }));
+            Assert.That(failure.InnerException, Is.SameAs(original));
+            Assert.That(retry.IsDisposed, Is.True);
+            Assert.That(retry.Colors, Is.Empty);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTest]
     public async Task RecordAsync_WhenScriptOrWriterFails_PropagatesAndRestoresClocks()
     {
         var window = CreateWindow(new Border { Background = Brushes.Lime });

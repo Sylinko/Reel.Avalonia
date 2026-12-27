@@ -8,18 +8,16 @@ namespace Reel.Avalonia.Timing;
 /// <summary>
 /// Steps the actual dispatcher in an isolated, synchronous Headless shot. Do not enter a
 /// native dispatcher loop while its deadlines are frozen. Finish or cancel delays before disposal.
-/// Only the one-shot timer contract needed by Task.Delay is exercised here.
 /// </summary>
-internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
+internal sealed class ManualDispatcherClock : IDisposable
 {
-    public override long TimestampFrequency => 1000;
+    public ShotTimeProvider ApplicationTime { get; }
     public int SourceCount => _deadlines == null ? 1 : 2;
 
     private readonly Source _backend;
     private readonly Source? _deadlines;
     private readonly Dispatcher _dispatcher;
     private readonly long _origin;
-    private readonly DateTimeOffset _utcOrigin;
     private TimeSpan _position;
     private bool _isDisposed;
 
@@ -39,7 +37,7 @@ internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
             }
 
             _origin = AvaloniaInternals.Now(_dispatcher);
-            _utcOrigin = DateTimeOffset.UtcNow;
+            ApplicationTime = new ShotTimeProvider(_dispatcher);
         }
         catch
         {
@@ -49,9 +47,7 @@ internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
         }
     }
 
-    public override long GetTimestamp() => AvaloniaInternals.Now(_dispatcher) - _origin;
-
-    public override DateTimeOffset GetUtcNow() => _utcOrigin.AddMilliseconds(GetTimestamp());
+    public long GetTimestamp() => AvaloniaInternals.Now(_dispatcher) - _origin;
 
     public void AdvanceTo(TimeSpan position)
     {
@@ -74,26 +70,32 @@ internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
         // RunJobs alone can find an empty queue. Promote eligible operations first;
         // the dispatcher still owns their priority, delivery and periodic rearming.
         AvaloniaInternals.PromoteTimers(_dispatcher);
+        ApplicationTime.AdvanceTo(position);
     }
 
-    // Advance all three clocks together, but select output frames only at the
+    // Advance the application and Avalonia clocks together, but sample only at the
     // requested positions. Read the next due time again after each rearm.
     public void PumpTo(
         TimeSpan position,
         ManualMediaClock media,
         ManualCompositionClock server,
-        Action<TimeSpan>? beforeJobs = null)
+        Action<TimeSpan>? beforeJobs = null,
+        CancellationToken cancellationToken = default)
     {
         _dispatcher.VerifyAccess();
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentOutOfRangeException.ThrowIfLessThan(position, _position);
-        while (AvaloniaInternals.NextDeadline(_dispatcher) is { } deadline)
+        while (true)
         {
-            var due = TimeSpan.FromMilliseconds(deadline - _origin);
-            if (due >= position)
+            cancellationToken.ThrowIfCancellationRequested();
+            var due = AvaloniaInternals.NextDeadline(_dispatcher) is { } deadline
+                ? TimeSpan.FromMilliseconds(deadline - _origin)
+                : position;
+            if (ApplicationTime.NextDeadline is { } applicationDue && applicationDue < due)
             {
-                break;
+                due = applicationDue;
             }
+            if (due >= position) break;
 
             Pump(due > _position ? due : _position);
             if (AvaloniaInternals.NextDeadline(_dispatcher) is { } next && next <= AvaloniaInternals.Now(_dispatcher))
@@ -110,20 +112,8 @@ internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
             server.AdvanceTo(at);
             AdvanceTo(at);
             beforeJobs?.Invoke(at);
-            _dispatcher.RunJobs();
+            AvaloniaInternals.RunJobs(_dispatcher, cancellationToken);
         }
-    }
-
-    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-    {
-        _dispatcher.VerifyAccess();
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
-        if (period != Timeout.InfiniteTimeSpan || dueTime < TimeSpan.FromMilliseconds(1) ||
-            dueTime.Ticks % TimeSpan.TicksPerMillisecond != 0)
-        {
-            throw new NotSupportedException("This probe only schedules positive, whole-ms one-shot delays.");
-        }
-        return new DelayTimer(callback, state, dueTime);
     }
 
     public void Dispose()
@@ -134,27 +124,11 @@ internal sealed class ManualDispatcherClock : TimeProvider, IDisposable
             return;
         }
 
+        ApplicationTime.Close();
         _deadlines?.Dispose();
         _backend.Dispose();
         _isDisposed = true;
     }
 
     private sealed class Source(Compositor compositor, Stopwatch watch) : ManualStopwatch(compositor, _ => watch);
-
-    private sealed class DelayTimer(TimerCallback callback, object? state, TimeSpan interval) : ITimer
-    {
-        // A distinct priority lets the experiment stop between the timer callback
-        // and an awaiter posted back to its captured Normal-priority UI context.
-        private readonly IDisposable _timer = DispatcherTimer.RunOnce(() => callback(state), interval, DispatcherPriority.Send);
-
-        public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException();
-
-        public void Dispose() => _timer.Dispose();
-
-        public ValueTask DisposeAsync()
-        {
-            Dispose();
-            return ValueTask.CompletedTask;
-        }
-    }
 }

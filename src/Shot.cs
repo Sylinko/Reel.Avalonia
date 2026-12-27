@@ -3,6 +3,22 @@
 namespace Reel.Avalonia;
 
 /// <summary>
+/// Time base for a delay scheduled inside a shot.
+/// </summary>
+public enum ShotTime
+{
+    /// <summary>
+    /// Advance with the application's controlled clock, including deadlines between frames.
+    /// </summary>
+    Adjusted,
+
+    /// <summary>
+    /// Use real elapsed time, independent of the speed of recording.
+    /// </summary>
+    Wall
+}
+
+/// <summary>
 /// A forward-only, synchronous script on the UI thread. Frame is the next sample
 /// to record: AdvanceToFrame(18) writes frames 0 through 17, then cues frame 18.
 /// </summary>
@@ -17,20 +33,64 @@ public sealed class Shot
     /// <summary>Current cue time on the output grid.</summary>
     public TimeSpan Position => TimeAt(Frame, Fps);
 
+    /// <summary>
+    /// The adjusted clock for application code. Pass <see cref="CancellationToken"/> to
+    /// outstanding waits; this clock stops advancing when the shot ends.
+    /// </summary>
+    public TimeProvider TimeProvider { get; }
+
+    /// <summary>
+    /// Cancelled when playback ends (including a successful cut), on external cancellation
+    /// or when the recorder exhausts its real-time budget.
+    /// </summary>
+    public CancellationToken CancellationToken { get; }
+
     private readonly Action<TimeSpan> _advance;
     private readonly Action<int, TimeSpan> _sample;
     private readonly List<ShotMarker> _markers;
-    private readonly CancellationToken _token;
     private bool _isActive;
     private bool _isStepping;
 
-    internal Shot(int fps, Action<TimeSpan> advance, Action<int, TimeSpan> sample, List<ShotMarker> markers, CancellationToken token)
+    internal Shot(
+        int fps,
+        Action<TimeSpan> advance,
+        Action<int, TimeSpan> sample,
+        List<ShotMarker> markers,
+        TimeProvider timeProvider,
+        CancellationToken token)
     {
         Fps = fps;
         _advance = advance;
         _sample = sample;
         _markers = markers;
-        _token = token;
+        TimeProvider = timeProvider;
+        CancellationToken = token;
+    }
+
+    /// <summary>
+    /// Schedule a delay on the adjusted clock or in real time. This does not advance the shot.
+    /// Await it in application code and drive that task with <see cref="RunUntil(Task, int)"/>.
+    /// Either the optional caller token or the end of playback cancels a pending delay.
+    /// </summary>
+    public Task Delay(TimeSpan duration, ShotTime time = ShotTime.Adjusted, CancellationToken cancellationToken = default)
+    {
+        var clock = time switch
+        {
+            ShotTime.Adjusted => TimeProvider,
+            ShotTime.Wall => TimeProvider.System,
+            _ => throw new ArgumentOutOfRangeException(nameof(time))
+        };
+        if (!cancellationToken.CanBeCanceled || cancellationToken == CancellationToken)
+        {
+            return Task.Delay(duration, clock, CancellationToken);
+        }
+        return DelayLinkedAsync();
+
+        async Task DelayLinkedAsync()
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken, cancellationToken);
+            await Task.Delay(duration, clock, linked.Token);
+        }
     }
 
     /// <summary>Record the next count frames.</summary>
@@ -144,7 +204,7 @@ public sealed class Shot
 
     private void Step(bool advance = true)
     {
-        _token.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         if (_isStepping)
         {
             throw new InvalidOperationException("Do not advance a shot from a dispatcher or render callback.");
@@ -172,7 +232,7 @@ public sealed class Shot
         {
             throw new InvalidOperationException("Use the shot only inside its recording callback.");
         }
-        _token.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
     }
 }
 

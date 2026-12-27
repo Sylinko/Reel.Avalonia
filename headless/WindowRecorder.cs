@@ -2,6 +2,7 @@
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Reel.Avalonia.Capture;
+using Reel.Avalonia.Internals;
 using Reel.Avalonia.Timing;
 
 namespace Reel.Avalonia;
@@ -71,6 +72,8 @@ public sealed class WindowRecorder : IDisposable
             await using (output)
             {
                 budget.Token.ThrowIfCancellationRequested();
+                // Never begin a second take from a cached frame after capture itself failed.
+                _source.ThrowIfFailed();
                 var path = output.ReportPath;
                 if (path != null && (File.Exists(path) || Directory.Exists(path)))
                 {
@@ -137,8 +140,18 @@ public sealed class WindowRecorder : IDisposable
             _sampler.Begin(captures);
             try
             {
-                var shot = new Shot(fps, Advance, Sample, markers, token);
-                shot.Play(play);
+                // Pending application delays end at the cut. The independent writer
+                // token remains valid while it drains the last frames and publishes.
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var shot = new Shot(fps, Advance, Sample, markers, dispatcher.ApplicationTime, lifetime.Token);
+                try
+                {
+                    shot.Play(play);
+                }
+                finally
+                {
+                    lifetime.Cancel();
+                }
             }
             finally
             {
@@ -150,12 +163,12 @@ public sealed class WindowRecorder : IDisposable
 
             // Shot.Play runs synchronously and deactivates the shot before these clock scopes end.
             // ReSharper disable AccessToDisposedClosure
-            void Advance(TimeSpan at) => dispatcher.PumpTo(at, media, server);
+            void Advance(TimeSpan at) => dispatcher.PumpTo(at, media, server, cancellationToken: token);
             // ReSharper restore AccessToDisposedClosure
 
             void Sample(int index, TimeSpan position)
             {
-                Pulse();
+                Pulse(token);
                 _source.ThrowIfFailed();
                 frames.Add(_sampler.Sample(index, position, writer));
             }
@@ -188,7 +201,7 @@ public sealed class WindowRecorder : IDisposable
             output.WriteAsync(new VideoFrame(checked((int)frame.Number - 1), fps, frame.Size, frame.Pixels), writerToken);
     }
 
-    private void Pulse()
+    private void Pulse(CancellationToken token)
     {
         if (!_window.IsVisible)
         {
@@ -201,7 +214,7 @@ public sealed class WindowRecorder : IDisposable
         // A pending batch may defer the callback. Keep the same request.
         for (var attempt = 0; attempt < 8; attempt++)
         {
-            Dispatcher.UIThread.RunJobs();
+            AvaloniaInternals.RunJobs(Dispatcher.UIThread, token);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             if (pulsed)
             {

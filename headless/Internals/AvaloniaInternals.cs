@@ -32,6 +32,14 @@ internal static class AvaloniaInternals
 
     public static void PromoteTimers(Dispatcher dispatcher) => dispatcher.PromoteTimers();
 
+    // The public overload drains the queue with CancellationToken.None. A
+    // self-posting job can otherwise prevent even a wall-clock timeout from firing.
+    public static void RunJobs(Dispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        dispatcher.RunJobs(null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
     public static Stopwatch? FindDeadlineClock(Dispatcher dispatcher)
     {
         // 12.0.0 can capture a second Stopwatch in a compiler-generated closure.
